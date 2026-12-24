@@ -5,7 +5,13 @@ plugins {
     alias(libs.plugins.androidx.navigation.safe.args)
 }
 
+apply(from = "karaoke.gradle.kts")
+
 android {
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("karaoke/assets"))
+    sourceSets["androidTest"].assets.srcDir(layout.buildDirectory.dir("karaoke/testAssets"))
+    androidResources.noCompress += "onnx"
+    packaging.jniLibs.pickFirsts += "lib/x86/libonnxruntime.so"
     namespace = "com.example.ytmusicplayer"
     compileSdk = 35
 
@@ -29,11 +35,12 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions {
-        jvmTarget = "11"
+        jvmTarget = "17"
     }
     buildFeatures {
         viewBinding = true
@@ -42,6 +49,9 @@ android {
 }
 
 dependencies {
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    implementation("com.github.wendykierp:JTransforms:3.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -61,8 +71,7 @@ dependencies {
     implementation (libs.hilt.android)
     ksp (libs.dagger.compiler)
 
-    // Updated to a version that handles recent YouTube changes better
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.0")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     implementation(libs.okhttp)
     implementation("com.mrljdx:ffmpeg-kit-full:6.0")
 

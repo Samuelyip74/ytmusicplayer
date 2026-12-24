@@ -1,7 +1,9 @@
 package com.example.ytmusicplayer.ui.playlist
 
 import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -12,6 +14,7 @@ import android.widget.*
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
@@ -26,9 +29,14 @@ import androidx.recyclerview.widget.*
 import com.bumptech.glide.Glide
 import com.example.ytmusicplayer.PlaylistPlayerManager
 import com.example.ytmusicplayer.R
+import com.example.ytmusicplayer.SongInfo
+import com.example.ytmusicplayer.correctSong
+import com.example.ytmusicplayer.songInfo
 import com.example.ytmusicplayer.database.PlaylistDatabase
 import com.example.ytmusicplayer.database.model.PlaylistItem
 import com.example.ytmusicplayer.notifications.showMediaNotification
+import com.example.ytmusicplayer.services.YouTubeDownloadService
+import com.example.ytmusicplayer.ui.search.SearchSessionStore
 import com.example.ytmusicplayer.ui.playlistdetail.PlaylistItemAdapter
 import com.google.android.material.snackbar.BaseTransientBottomBar
 import com.google.android.material.snackbar.Snackbar
@@ -54,6 +62,8 @@ class PlaylistDetailFragment : Fragment() {
     private lateinit var buttonPlayPause: ImageButton
     private lateinit var buttonNext: ImageButton
     private lateinit var buttonPrev: ImageButton
+    private lateinit var buttonShare: ImageButton
+    private lateinit var collapsedButtonShare: ImageButton
 
     private var playlistId: Int = -1
     private var playlistName: String = ""
@@ -89,6 +99,7 @@ class PlaylistDetailFragment : Fragment() {
         playerView = view.findViewById(R.id.playerView)
         playlistTitle = view.findViewById(R.id.playlistTitle)
         currentTrackTitle = view.findViewById(R.id.currentTrackTitle)
+        currentTrackTitle.setOnClickListener { getCurrentPlaylistItem()?.let(::editSong) }
         currentTrackImage = view.findViewById(R.id.currentTrackImage)
         expandedNowPlayingContainer = view.findViewById(R.id.expandedNowPlayingContainer)
         collapsedNowPlayingContainer = view.findViewById(R.id.collapsedNowPlayingContainer)
@@ -100,8 +111,13 @@ class PlaylistDetailFragment : Fragment() {
         buttonPlayPause = view.findViewById(R.id.buttonPlayPause)
         buttonNext = view.findViewById(R.id.buttonNext)
         buttonPrev = view.findViewById(R.id.buttonPrev)
+        buttonShare = view.findViewById(R.id.buttonShare)
+        collapsedButtonShare = view.findViewById(R.id.collapsedButtonShare)
 
         playlistTitle.text = playlistName
+        view.findViewById<View>(R.id.openKaraoke).setOnClickListener {
+            findNavController().navigate(R.id.karaokeFragment)
+        }
 
         playlistItemAdapter = PlaylistItemAdapter(
             items,
@@ -121,9 +137,11 @@ class PlaylistDetailFragment : Fragment() {
         buttonPlayPause.setOnClickListener { togglePlayPause() }
         buttonNext.setOnClickListener { skipToNext() }
         buttonPrev.setOnClickListener { skipToPrevious() }
+        buttonShare.setOnClickListener { shareCurrentMp3() }
         collapsedButtonPlayPause.setOnClickListener { togglePlayPause() }
         collapsedButtonNext.setOnClickListener { skipToNext() }
         collapsedButtonPrev.setOnClickListener { skipToPrevious() }
+        collapsedButtonShare.setOnClickListener { shareCurrentMp3() }
         collapsedNowPlayingContainer.setOnClickListener {
             recyclerView.smoothScrollToPosition(0)
         }
@@ -283,10 +301,24 @@ class PlaylistDetailFragment : Fragment() {
     }
 
     private fun playFromItem(selectedItem: PlaylistItem) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val dao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
+            val latest = dao.getItemsForPlaylist(playlistId)
+            val selected = latest.find { it.id == selectedItem.id } ?: return@launch
+            if (latest != items) {
+                items.clear()
+                items.addAll(latest)
+                playlistItemAdapter.notifyDataSetChanged()
+            }
+            playDownloadedItem(selected)
+        }
+    }
+
+    private fun playDownloadedItem(selectedItem: PlaylistItem) {
         val playableItems = items.mapNotNull { item ->
             item.downloadedFilePath
                 ?.let(::File)
-                ?.takeIf { it.exists() }
+                ?.takeIf { it.isFile && it.length() > 0 }
                 ?.let { file -> item to file }
         }
 
@@ -301,7 +333,23 @@ class PlaylistDetailFragment : Fragment() {
                 updateNotificationBanner(context, playlistId)
             }, 300)
         } else {
-            Toast.makeText(requireContext(), "This song is not available for playback.", Toast.LENGTH_SHORT).show()
+            if (SearchSessionStore.downloadStates.containsKey(selectedItem.videoId)) {
+                Toast.makeText(requireContext(), "Download in progress", Toast.LENGTH_SHORT).show()
+                return
+            }
+            AlertDialog.Builder(requireContext())
+                .setTitle(selectedItem.songInfo(requireContext()).label)
+                .setMessage("No MP3 was saved for this song. Download it again?")
+                .setPositiveButton("Retry download") { _, _ ->
+                    val intent = YouTubeDownloadService.createIntent(
+                        requireContext(), selectedItem.id,
+                        "https://www.youtube.com/watch?v=${selectedItem.videoId}",
+                        selectedItem.songInfo(requireContext()).label, selectedItem.videoId
+                    )
+                    ContextCompat.startForegroundService(requireContext(), intent)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
     }
 
@@ -403,25 +451,102 @@ class PlaylistDetailFragment : Fragment() {
 
     }
 
+    private fun shareCurrentMp3() {
+        val currentItem = getCurrentPlaylistItem()
+        val mp3File = currentItem?.downloadedFilePath
+            ?.let(::File)
+            ?.takeIf { it.exists() && it.isFile }
+
+        if (mp3File == null) {
+            Toast.makeText(requireContext(), "Current song is not available to share.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val uri = FileProvider.getUriForFile(
+            requireContext(),
+            "${requireContext().packageName}.fileprovider",
+            mp3File
+        )
+        val title = currentItem.songInfo(requireContext()).label
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "audio/mpeg"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TITLE, title)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData = ClipData.newUri(requireContext().contentResolver, title, uri)
+        }
+
+        startActivity(Intent.createChooser(shareIntent, "Share MP3"))
+    }
+
+    private fun getCurrentPlaylistItem(): PlaylistItem? {
+        val currentMediaItem = PlaylistPlayerManager.getPlayer()?.currentMediaItem ?: return null
+        val currentItemId = currentMediaItem.mediaId.toIntOrNull()
+        if (currentItemId != null) {
+            return items.find { it.id == currentItemId }
+        }
+
+        val currentPath = currentMediaItem.localConfiguration?.uri?.path ?: return null
+        return items.find { item ->
+            item.downloadedFilePath?.let { path ->
+                currentPath.endsWith(File(path).name)
+            } == true
+        }
+    }
+
+
+    private fun editSong(item: PlaylistItem) {
+        val context = requireContext()
+        val info = item.songInfo(context)
+        fun field(label: String, value: String) = EditText(context).apply {
+            hint = label
+            contentDescription = label
+            setSingleLine()
+            setText(value)
+        }
+        val artist = field("Artist", info.artist)
+        val title = field("Song title", info.title)
+        val fields = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            val inset = (20 * resources.displayMetrics.density).toInt()
+            setPadding(inset, 0, inset, 0)
+            addView(artist)
+            addView(title)
+        }
+        fun save(value: SongInfo?) {
+            item.correctSong(context, value)
+            val matching = items.indices.filter { items[it].videoId == item.videoId }
+            matching.forEach { playlistItemAdapter.notifyItemChanged(it) }
+            PlaylistPlayerManager.updateSongInfo(matching.map { items[it].id.toString() }.toSet(), item.songInfo(context))
+            updateCurrentTrackInfo()
+        }
+        val dialog = AlertDialog.Builder(context).setTitle("Edit song").setView(fields)
+            .setNeutralButton("Reset") { _, _ -> save(null) }
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", null).show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (title.text.isBlank()) title.error = "Enter a song title"
+            else {
+                save(SongInfo(artist.text.toString().trim(), title.text.toString().trim()))
+                dialog.dismiss()
+            }
+        }
+    }
 
     private fun updateCurrentTrackInfo() {
         val player = PlaylistPlayerManager.getPlayer() ?: return
         val mediaItem = player.currentMediaItem ?: return
 
-        val title = mediaItem.mediaMetadata?.title?.toString()
+        val title = mediaItem.mediaMetadata.displayTitle?.toString()
             ?: mediaItem.localConfiguration?.uri?.lastPathSegment
                 ?.removeSuffix(".mp3")
                 ?.replace("_", " ")
 
-        currentTrackTitle.text = "Now Playing: ${title ?: "-"}"
+        currentTrackTitle.text = title ?: "-"
         collapsedTrackTitle.text = title ?: "-"
 
-        val filePath = mediaItem.localConfiguration?.uri?.path
-        val matchedItem = items.find {
-            it.downloadedFilePath?.let { path ->
-                filePath?.endsWith(File(path).name) == true
-            } ?: false
-        }
+        val matchedItem = getCurrentPlaylistItem()
 
         val thumbnailUrl = matchedItem?.thumbnailUrl
         if (!thumbnailUrl.isNullOrEmpty()) {
@@ -540,7 +665,7 @@ class PlaylistDetailFragment : Fragment() {
         items.removeAt(position)
         playlistItemAdapter.notifyItemRemoved(position)
 
-        Snackbar.make(requireView(), "Removed \"${item.title}\"", Snackbar.LENGTH_LONG)
+        Snackbar.make(requireView(), "Removed \"${item.songInfo(requireContext()).label}\"", Snackbar.LENGTH_LONG)
             .setAction("UNDO") {
                 items.add(position, item)
                 playlistItemAdapter.notifyItemInserted(position)
@@ -616,7 +741,7 @@ class PlaylistDetailFragment : Fragment() {
             playlistItemAdapter.notifyItemChanged(position)
             Toast.makeText(
                 requireContext(),
-                "\"${item.title}\" is already in $targetPlaylistName",
+                "\"${item.songInfo(requireContext()).label}\" is already in $targetPlaylistName",
                 Toast.LENGTH_SHORT
             ).show()
             return
@@ -627,7 +752,7 @@ class PlaylistDetailFragment : Fragment() {
             position = dao.getNextPlaylistItemPosition(targetPlaylistId)
         )
 
-        dao.updatePlaylistItem(movedItem)
+        dao.moveItem(movedItem.id, movedItem.playlistId, movedItem.position)
 
         items.removeAt(position)
         playlistItemAdapter.notifyItemRemoved(position)
@@ -661,7 +786,7 @@ class PlaylistDetailFragment : Fragment() {
     private suspend fun persistVisiblePlaylistOrder(dao: com.example.ytmusicplayer.database.dao.PlaylistDao) {
         items.forEachIndexed { index, item ->
             item.position = index
-            dao.updatePlaylistItem(item)
+            dao.updatePosition(item.id, index)
         }
     }
 

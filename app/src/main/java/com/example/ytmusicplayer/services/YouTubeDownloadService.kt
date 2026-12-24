@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
@@ -16,6 +18,7 @@ import com.example.ytmusicplayer.DownloaderImpl
 import com.example.ytmusicplayer.MainActivity
 import com.example.ytmusicplayer.R
 import com.example.ytmusicplayer.StreamExtractorHelper
+import com.example.ytmusicplayer.songInfo
 import com.example.ytmusicplayer.database.PlaylistDatabase
 import com.example.ytmusicplayer.ui.search.DownloadUiState
 import com.example.ytmusicplayer.ui.search.SearchSessionStore
@@ -70,7 +73,8 @@ class YouTubeDownloadService : Service() {
         }
     }
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var activeCount = 0
 
     private val client = OkHttpClient.Builder()
         .retryOnConnectionFailure(true)
@@ -100,28 +104,32 @@ class YouTubeDownloadService : Service() {
         SearchSessionStore.downloadStates[videoId] = DownloadUiState(visible = true, progress = 0, indeterminate = true)
         broadcastProgress(videoId, STATUS_STARTED, 0, true)
 
+        activeCount++
         serviceScope.launch {
             runCatching {
-                downloadAndSaveMp3(
-                    itemId = itemId,
-                    url = videoUrl,
-                    title = videoTitle,
-                    videoId = videoId
-                )
+                withContext(Dispatchers.IO) {
+                    downloadAndSaveMp3(itemId, videoUrl, videoTitle, videoId)
+                }
             }.onSuccess {
                 showCompletionNotification(videoTitle, "Download complete")
+                Toast.makeText(applicationContext, "MP3 saved", Toast.LENGTH_SHORT).show()
                 SearchSessionStore.downloadStates.remove(videoId)
                 SearchSessionStore.activeDownloads.remove(videoId)
                 broadcastProgress(videoId, STATUS_COMPLETED, 100, false)
             }.onFailure { error ->
-                showCompletionNotification(videoTitle, "Download failed: ${error.message ?: "Unknown error"}")
+                Log.e("YouTubeDownload", "Could not save MP3 for item $itemId", error)
+                val message = "Download failed: ${error.message ?: "Unknown error"}"
+                showCompletionNotification(videoTitle, message)
+                Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
                 SearchSessionStore.downloadStates.remove(videoId)
                 SearchSessionStore.activeDownloads.remove(videoId)
                 broadcastProgress(videoId, STATUS_FAILED, 0, false)
             }
 
-            stopForeground(STOP_FOREGROUND_DETACH)
-            stopSelf(startId)
+            if (--activeCount == 0) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
 
         return START_NOT_STICKY
@@ -129,6 +137,7 @@ class YouTubeDownloadService : Service() {
 
     private suspend fun downloadAndSaveMp3(itemId: Int, url: String, title: String, videoId: String): String {
         var tempFile: File? = null
+        var pendingOutput: File? = null
 
         try {
             updateProgressNotification(title, "Fetching stream info...", 0, true)
@@ -137,10 +146,21 @@ class YouTubeDownloadService : Service() {
             val streamInfo = extractStreamInfoWithRetry(url)
 
             val audioSource = StreamExtractorHelper.selectAudioSource(streamInfo)
-            val safeTitle = sanitizeFileName(streamInfo.name.orEmpty().ifBlank { title })
+            val dao = PlaylistDatabase.getDatabase(applicationContext).playlistDao()
+            val item = dao.getPlaylistItemById(itemId)?.takeIf { it.videoId == videoId }
+                ?: error("Playlist item not found")
+            val source = if (item.title.isBlank() || item.title == "YouTube video ($videoId)") {
+                item.copy(
+                    title = streamInfo.name.orEmpty().ifBlank { item.title },
+                    channelName = streamInfo.uploaderName.orEmpty().ifBlank { item.channelName }
+                )
+            } else item
+            val info = source.songInfo(applicationContext)
+            val safeTitle = sanitizeFileName(info.label).padEnd(3, '_')
 
-            tempFile = File(cacheDir, "$safeTitle.${audioSource.suffix}")
-            val outputFile = File(filesDir, "$safeTitle.mp3")
+            tempFile = File.createTempFile("audio-", ".${audioSource.suffix}", cacheDir)
+            val outputFile = File.createTempFile("$safeTitle-$itemId-", ".mp3", filesDir)
+            pendingOutput = outputFile
 
             val request = Request.Builder()
                 .url(audioSource.url)
@@ -190,21 +210,29 @@ class YouTubeDownloadService : Service() {
             )
             broadcastProgress(videoId, STATUS_CONVERTING, 100, true)
 
-            val ffmpegCommand =
-                "-y -i \"${tempFile.absolutePath}\" -vn -ar 44100 -ac 2 -b:a 192k \"${outputFile.absolutePath}\""
-
-            val session = FFmpegKit.execute(ffmpegCommand)
+            val session = FFmpegKit.executeWithArguments(arrayOf(
+                "-y", "-i", tempFile.absolutePath, "-vn", "-ar", "44100",
+                "-ac", "2", "-b:a", "192k", "-map_metadata", "-1",
+                "-metadata", "artist=${info.artist}", "-metadata", "title=${info.title}",
+                outputFile.absolutePath
+            ))
             if (!ReturnCode.isSuccess(session.returnCode)) {
                 throw Exception(session.failStackTrace ?: "FFmpeg conversion failed")
             }
 
-            val dao = PlaylistDatabase.getDatabase(applicationContext).playlistDao()
-            val existing = dao.getPlaylistItemById(itemId) ?: throw Exception("Playlist item not found")
-            dao.updatePlaylistItem(existing.copy(downloadedFilePath = outputFile.absolutePath))
+            check(outputFile.length() > 0) { "MP3 conversion produced an empty file" }
+            check(dao.saveDownload(itemId, videoId, outputFile.absolutePath, source.title, source.channelName) == 1) {
+                "Playlist item not found"
+            }
+            pendingOutput = null
+            if (com.example.ytmusicplayer.karaoke.KaraokeLibrary.automatic(applicationContext)) {
+                com.example.ytmusicplayer.karaoke.KaraokeLibrary.enqueue(applicationContext, outputFile)
+            }
 
             return outputFile.absolutePath
         } finally {
             tempFile?.delete()
+            pendingOutput?.delete()
         }
     }
 
@@ -230,7 +258,7 @@ class YouTubeDownloadService : Service() {
         return input
             .replace(Regex("[\\\\/:*?\"<>|]"), "_")
             .replace(Regex("\\s+"), "_")
-            .take(120)
+            .take(60)
             .ifBlank { "yt_audio" }
     }
 
@@ -325,7 +353,7 @@ class YouTubeDownloadService : Service() {
             .build()
 
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(NOTIFICATION_ID, notification)
+        notificationManager.notify(NOTIFICATION_ID + 1, notification)
     }
 
     override fun onDestroy() {

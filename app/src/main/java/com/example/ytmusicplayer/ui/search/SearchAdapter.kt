@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.example.ytmusicplayer.R
+import com.example.ytmusicplayer.songInfo
 import com.example.ytmusicplayer.database.model.YouTubeVideoItem
 
 data class DownloadUiState(
@@ -26,7 +27,6 @@ class SearchAdapter(
 
     inner class SearchViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val title: TextView = view.findViewById(R.id.videoTitle)
-        val channel: TextView = view.findViewById(R.id.channelName)
         val thumbnail: ImageView = view.findViewById(R.id.videoThumbnail)
         val downloadProgressBar: ProgressBar = view.findViewById(R.id.downloadProgressBar)
     }
@@ -41,8 +41,7 @@ class SearchAdapter(
 
     override fun onBindViewHolder(holder: SearchViewHolder, position: Int) {
         val video = results[position]
-        holder.title.text = video.snippet.title
-        holder.channel.text = video.snippet.channelTitle
+        holder.title.text = video.songInfo(holder.itemView.context).label
 
         Glide.with(holder.thumbnail.context)
             .load(video.snippet.thumbnails.medium.url)

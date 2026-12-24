@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Canvas
-import android.net.Uri
+import android.util.Log
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
@@ -29,6 +29,7 @@ import com.example.ytmusicplayer.DownloaderImpl
 import com.example.ytmusicplayer.MainActivity
 import com.example.ytmusicplayer.PlaylistPlayerManager
 import com.example.ytmusicplayer.R
+import com.example.ytmusicplayer.songInfo
 import com.example.ytmusicplayer.StreamExtractorHelper
 import com.example.ytmusicplayer.database.PlaylistDatabase
 import com.example.ytmusicplayer.database.dao.PlaylistDao
@@ -41,6 +42,7 @@ import com.example.ytmusicplayer.database.model.VideoThumbnails
 import com.example.ytmusicplayer.database.model.YouTubeVideoItem
 import com.example.ytmusicplayer.services.YouTubeDownloadService
 import com.example.ytmusicplayer.services.YouTubeApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -180,13 +182,14 @@ class SearchFragment : Fragment() {
     }
 
     private fun searchYouTube(query: String) {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             try {
                 searchViewModel.currentQuery = query
                 SearchSessionStore.currentQuery = query
-                setSearchLoading(true, if (isYouTubeUrl(query)) "Resolving link..." else "Searching...")
-                val results = if (isYouTubeUrl(query)) {
-                    listOf(resolveYouTubeLink(query))
+                val videoId = YouTubeLink.findVideoId(query)
+                setSearchLoading(true, if (videoId != null) "Resolving link..." else "Searching...")
+                val results = if (videoId != null) {
+                    listOf(resolveYouTubeLink(videoId))
                 } else {
                     YouTubeApi.search(query)
                 }
@@ -194,6 +197,8 @@ class SearchFragment : Fragment() {
                 SearchSessionStore.results = results
                 refreshDisplayedResults()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e("SearchFragment", "Search failed", e)
                 Toast.makeText(requireContext(), "Search error: ${e.message}", Toast.LENGTH_SHORT).show()
             } finally {
                 setSearchLoading(false)
@@ -221,49 +226,27 @@ class SearchFragment : Fragment() {
         searchLoadingContainer.isVisible = isLoading
     }
 
-    private fun isYouTubeUrl(query: String): Boolean {
-        val normalized = query.lowercase()
-        return normalized.contains("youtube.com/") || normalized.contains("youtu.be/")
-    }
-
-    private fun extractVideoId(url: String): String? {
-        val uri = Uri.parse(url)
-        val host = uri.host.orEmpty().lowercase()
-        val pathSegments = uri.pathSegments
-
-        return when {
-            host.contains("youtu.be") -> uri.lastPathSegment
-            host.contains("youtube.com") -> {
-                uri.getQueryParameter("v")
-                    ?: pathSegments.indexOf("embed")
-                        .takeIf { it >= 0 }
-                        ?.let { pathSegments.getOrNull(it + 1) }
-                    ?: pathSegments.indexOf("shorts")
-                        .takeIf { it >= 0 }
-                        ?.let { pathSegments.getOrNull(it + 1) }
-            }
-            else -> null
-        }?.takeIf { it.isNotBlank() }
-    }
-
-    private suspend fun resolveYouTubeLink(url: String): YouTubeVideoItem {
-        val streamInfo = extractStreamInfoWithRetry(url)
-        val videoId = extractVideoId(url)
-            ?: throw IllegalArgumentException("Invalid YouTube link")
-
+    private suspend fun resolveYouTubeLink(videoId: String): YouTubeVideoItem {
+        val metadata = try {
+            YouTubeApi.metadata(videoId)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w("SearchFragment", "Could not fetch video metadata", e)
+            null
+        }
         val thumbnailUrl = "https://img.youtube.com/vi/$videoId/hqdefault.jpg"
 
         return YouTubeVideoItem(
             id = VideoId(videoId = videoId),
             snippet = VideoSnippet(
-                title = streamInfo.name.orEmpty().ifBlank { "YouTube Video" },
+                title = metadata?.title.orEmpty().ifBlank { "YouTube video ($videoId)" },
                 description = "",
                 thumbnails = VideoThumbnails(
                     default = Thumbnail(thumbnailUrl),
                     medium = Thumbnail(thumbnailUrl),
                     high = Thumbnail(thumbnailUrl)
                 ),
-                channelTitle = streamInfo.uploaderName.orEmpty().ifBlank { "YouTube" }
+                channelTitle = metadata?.author.orEmpty().ifBlank { "YouTube" }
             )
         )
     }
@@ -271,7 +254,7 @@ class SearchFragment : Fragment() {
     private fun showVideoActions(video: YouTubeVideoItem) {
         val options = arrayOf("Play Preview", "Download to Playlist")
         AlertDialog.Builder(requireContext())
-            .setTitle(video.snippet.title)
+            .setTitle(video.songInfo(requireContext()).label)
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> previewVideo(video)
@@ -295,8 +278,7 @@ class SearchFragment : Fragment() {
                 PlaylistPlayerManager.playStream(
                     requireContext(),
                     streamUrl = audioSource.url,
-                    title = video.snippet.title,
-                    artist = video.snippet.channelTitle
+                    info = video.songInfo(requireContext())
                 )
 
                 hideProgressDialog()
@@ -385,7 +367,7 @@ class SearchFragment : Fragment() {
                 context = requireContext(),
                 itemId = item.id,
                 videoUrl = "https://www.youtube.com/watch?v=${video.id.videoId}",
-                videoTitle = video.snippet.title,
+                videoTitle = item.songInfo(requireContext()).label,
                 videoId = video.id.videoId
             )
             SearchSessionStore.activeDownloads[video.id.videoId] = video

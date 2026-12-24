@@ -17,6 +17,9 @@ object YouTubeApi {
             .create(YouTubeApiService::class.java)
     }
 
+    suspend fun metadata(videoId: String): VideoMetadata =
+        apiService.metadata("https://www.youtube.com/watch?v=$videoId")
+
     suspend fun search(query: String): List<YouTubeVideoItem> {
         return apiService.searchVideos(query = query, apiKey = API_KEY).items
     }

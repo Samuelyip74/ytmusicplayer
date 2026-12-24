@@ -43,12 +43,6 @@
             android:ellipsize="end"
             android:textStyle="bold"/>
 
-        <TextView
-            android:id="@+id/channelName"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#888888"
-            android:textSize="12sp"/>
     </LinearLayout>
 
 </LinearLayout>

@@ -13,3 +13,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Generated release outputs and local signing keys
+/app/release/
+/store
+*.jks
+*.keystore

@@ -12,7 +12,6 @@ import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.ytmusicplayer.database.PlaylistDatabase
@@ -87,14 +86,7 @@ object PlaylistPlayerManager {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            appContext?.let(::updateNotification)
-
-            val title = mediaItem?.mediaMetadata?.title ?: "Unknown Title"
-            val metadataCompat = android.support.v4.media.MediaMetadataCompat.Builder()
-                .putString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_TITLE, title.toString())
-                .build()
-
-            _mediaSessionCompat?.setMetadata(metadataCompat)
+            updateSessionTitle(mediaItem)
             persistCurrentPlaybackState()
         }
 
@@ -172,6 +164,25 @@ object PlaylistPlayerManager {
 
     fun getPlayer(): ExoPlayer? = exoPlayer
 
+    private fun updateSessionTitle(item: MediaItem?) {
+        appContext?.let(::updateNotification)
+        val title = item?.mediaMetadata?.displayTitle ?: "Unknown Title"
+        _mediaSessionCompat?.setMetadata(android.support.v4.media.MediaMetadataCompat.Builder()
+            .putString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_TITLE, title.toString())
+            .build())
+    }
+
+    fun updateSongInfo(ids: Set<String>, info: SongInfo) {
+        val player = exoPlayer ?: return
+        for (index in 0 until player.mediaItemCount) {
+            val item = player.getMediaItemAt(index)
+            if (item.mediaId !in ids) continue
+            val metadata = info.metadata().setArtworkUri(item.mediaMetadata.artworkUri).build()
+            player.replaceMediaItem(index, item.buildUpon().setMediaMetadata(metadata).build())
+        }
+        updateSessionTitle(player.currentMediaItem)
+    }
+
     fun release() {
         persistCurrentPlaybackState()
         mainHandler.removeCallbacks(positionSaver)
@@ -211,7 +222,9 @@ object PlaylistPlayerManager {
                     MediaItem.Builder()
                         .setMediaId(it.id.toString())
                         .setUri(file.toUri())
-                        .setMediaMetadata(MediaMetadata.Builder().setTitle(it.title).build())
+                        .setTag(file)
+                        .setMediaMetadata(it.songInfo(context).metadata()
+                            .setArtworkUri(it.thumbnailUrl.toUri()).build())
                         .build()
                 }
             }
@@ -237,8 +250,7 @@ object PlaylistPlayerManager {
     fun playStream(
         context: Context,
         streamUrl: String,
-        title: String,
-        artist: String? = null
+        info: SongInfo
     ) {
         currentPlaylistId = null
         currentPlaylistName = null
@@ -251,12 +263,7 @@ object PlaylistPlayerManager {
 
         val mediaItem = MediaItem.Builder()
             .setUri(streamUrl)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(title)
-                    .setArtist(artist)
-                    .build()
-            )
+            .setMediaMetadata(info.metadata().build())
             .build()
 
         val player = exoPlayer ?: return

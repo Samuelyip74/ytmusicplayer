@@ -18,8 +18,15 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists WHERE id = :playlistId LIMIT 1")
     suspend fun getPlaylistById(playlistId: Int): Playlist?
 
-    @Update
-    suspend fun updatePlaylistItem(item: PlaylistItem)
+    @Query("""UPDATE playlist_items SET downloadedFilePath = :path,
+        title = :sourceTitle, channelName = :sourceChannel WHERE id = :id AND videoId = :videoId""")
+    suspend fun saveDownload(id: Int, videoId: String, path: String, sourceTitle: String, sourceChannel: String): Int
+
+    @Query("UPDATE playlist_items SET playlistId = :playlistId, position = :position WHERE id = :id")
+    suspend fun moveItem(id: Int, playlistId: Int, position: Int)
+
+    @Query("UPDATE playlist_items SET position = :position WHERE id = :id")
+    suspend fun updatePosition(id: Int, position: Int)
 
     @Query("SELECT * FROM playlist_items WHERE playlistId = :playlistId AND videoId = :videoId LIMIT 1")
     suspend fun getPlaylistItem(playlistId: Int, videoId: String): PlaylistItem?

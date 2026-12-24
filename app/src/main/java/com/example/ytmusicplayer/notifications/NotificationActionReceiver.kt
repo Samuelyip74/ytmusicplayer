@@ -57,7 +57,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             context,
             player.isPlaying,
             title,
-            title, // Replace with artist if available
+            currentItem?.mediaMetadata?.artist?.toString().orEmpty(),
             PlaylistPlayerManager.mediaSessionCompat,
             PlaylistPlayerManager.currentPlaylistId ?: -1
         )

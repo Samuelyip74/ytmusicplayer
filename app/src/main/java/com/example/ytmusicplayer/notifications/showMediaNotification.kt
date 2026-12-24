@@ -11,6 +11,7 @@ import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import com.example.ytmusicplayer.MainActivity
 import com.example.ytmusicplayer.R
+import com.example.ytmusicplayer.SongInfo
 
 @androidx.annotation.OptIn(UnstableApi::class)
 fun showMediaNotification(
@@ -107,13 +108,13 @@ fun showMediaNotification(
 
 
     val notification = NotificationCompat.Builder(context, "yt_music_playback_channel")
-        .setContentTitle(title)
+        .setContentTitle(SongInfo(artist.takeUnless { it == "Unknown Artist" }.orEmpty(), title).label)
         .setSmallIcon(R.drawable.ic_music_note)
         .setContentIntent(pendingIntent)
         .setStyle(
             androidx.media.app.NotificationCompat.MediaStyle()
                 .setMediaSession(mediaSession.sessionToken)
-                .setShowActionsInCompactView(0, 1, 2, 3, 4)
+                .setShowActionsInCompactView(0, 2, 4)
         )
         .addAction(prevAction)          // 0
         .addAction(rewindAction)        // 1

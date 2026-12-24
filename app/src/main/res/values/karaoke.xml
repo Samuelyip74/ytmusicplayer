@@ -1,0 +1,24 @@
+<resources>
+    <string name="sing">Sing</string>
+    <string name="original_track">Original</string>
+    <string name="instrumental_track">Instrumental</string>
+    <string name="live_mic">Live mic</string>
+    <string name="mic_level">Microphone volume</string>
+    <style name="LyricPreview">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">#ABBDC6</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Transport">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">@drawable/bg_mini_player_button</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:scaleType">centerInside</item>
+        <item name="android:tint">#FFFFFF</item>
+    </style>
+</resources>

@@ -5,6 +5,12 @@
     android:id="@+id/mobile_navigation"
     app:startDestination="@+id/navigation_playlists">
 
+    <fragment
+        android:id="@+id/karaokeFragment"
+        android:name="com.example.ytmusicplayer.karaoke.KaraokeFragment"
+        android:label="@string/sing"
+        tools:layout="@layout/fragment_karaoke" />
+
     <!-- Bottom Nav Tab 1: Search -->
     <fragment
         android:id="@+id/navigation_search"

@@ -29,6 +29,7 @@ class DownloaderImpl : Downloader() {
 
             // Add headers from NewPipe request
             request.headers().forEach { (name, values) ->
+                builder.removeHeader(name)
                 values.forEach { value ->
                     builder.addHeader(name, value)
                 }
@@ -48,7 +49,7 @@ class DownloaderImpl : Downloader() {
                     response.message,
                     response.headers.toMultimap(),
                     body,
-                    request.url()
+                    response.request.url.toString()
                 )
             }
         } catch (e: IOException) {

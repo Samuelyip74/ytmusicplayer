@@ -16,6 +16,8 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media.session.MediaButtonReceiver
 import androidx.media3.common.util.Log
@@ -54,12 +56,22 @@ class MainActivity : AppCompatActivity() {
         // ✅ 1. Initialize view binding first
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setSupportActionBar(binding.toolbar)
+        // BottomNavigationView handles the bottom system inset itself.
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { root, insets ->
+            val safe = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            root.setPadding(safe.left, safe.top, safe.right, 0)
+            insets
+        }
 
         // ✅ 2. Setup session and player
         createNotificationChannel()
         setupMediaSession(this)
 
         PlaylistPlayerManager.initialize(this)
+        com.example.ytmusicplayer.karaoke.KaraokeLibrary.scan(applicationContext)
 
         // Start background media service
         val serviceIntent = Intent(this, MediaPlaybackService::class.java)
