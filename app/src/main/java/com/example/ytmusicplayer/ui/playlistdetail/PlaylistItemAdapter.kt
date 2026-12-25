@@ -6,7 +6,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
-import com.bumptech.glide.Glide
+import com.example.ytmusicplayer.ui.cover
 import com.example.ytmusicplayer.R
 import com.example.ytmusicplayer.songInfo
 import com.example.ytmusicplayer.database.model.PlaylistItem
@@ -14,7 +14,7 @@ import com.example.ytmusicplayer.database.model.PlaylistItem
 class PlaylistItemAdapter(
     private val items: MutableList<PlaylistItem>,
     private val onPlay: (PlaylistItem) -> Unit,
-    private val onDelete: (PlaylistItem) -> Unit
+    private val onOptions: (PlaylistItem) -> Unit
 ) : RecyclerView.Adapter<PlaylistItemAdapter.ViewHolder>() {
 
     inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -22,17 +22,24 @@ class PlaylistItemAdapter(
         val title: TextView = view.findViewById(R.id.videoTitle)
 
         init {
-            view.setOnClickListener {
-                val item = items[adapterPosition]
-                onPlay(item)
-            }
-            view.setOnLongClickListener {
-                val item = items[adapterPosition]
-                onDelete(item)
-                true
+            view.setOnClickListener { items.getOrNull(bindingAdapterPosition)?.let(onPlay) }
+            view.findViewById<View>(R.id.trackOptions).setOnClickListener {
+                items.getOrNull(bindingAdapterPosition)?.let(onOptions)
             }
         }
     }
+
+    init { stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY }
+
+    var current: String? = null
+        set(value) {
+            if (value == field) return
+            val old = field
+            field = value
+            items.forEachIndexed { index, item ->
+                if (item.id.toString() == old || item.id.toString() == value) notifyItemChanged(index)
+            }
+        }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context)
@@ -44,14 +51,15 @@ class PlaylistItemAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val item = items[position]
-        holder.title.text = item.songInfo(holder.itemView.context).label
-
-        Glide.with(holder.itemView.context)
-            .load(item.thumbnailUrl)
-            .centerCrop()
-            .placeholder(R.drawable.ic_music_video)
-            .error(R.drawable.ic_music_video)
-            .into(holder.thumbnail)
+        val info = item.songInfo(holder.itemView.context)
+        val selected = current == item.id.toString()
+        holder.title.text = info.title
+        holder.itemView.isSelected = selected
+        holder.itemView.findViewById<TextView>(R.id.artist).apply {
+            text = if (selected) "Current · ${info.artist}" else info.artist
+            setTextColor(context.getColor(if (selected) R.color.mint else R.color.secondary))
+        }
+        holder.thumbnail.cover(item.thumbnailUrl, item.id.toString())
     }
 
     fun moveItem(from: Int, to: Int) {

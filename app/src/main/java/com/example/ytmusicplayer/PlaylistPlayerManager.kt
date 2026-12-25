@@ -44,6 +44,7 @@ object PlaylistPlayerManager {
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var appContext: Context? = null
+    private var requestId = 0L
     private var hasAttemptedRestore = false
 
     var currentPlaylistId: Int? = null
@@ -204,20 +205,21 @@ object PlaylistPlayerManager {
     ) {
         if (files.isEmpty()) return
 
-        currentPlaylistId = playlistId
         initialize(context)
         initializeAudioFocus(context)
 
         val hasFocus = if (playWhenReady) requestAudioFocus() else true
         if (!hasFocus) return
 
+        val request = ++requestId
         CoroutineScope(Dispatchers.IO).launch {
             val dao = PlaylistDatabase.getDatabase(context.applicationContext).playlistDao()
-            val allItems = dao.getAllPlaylistItems()
+            val allItems = (playlistId?.let { dao.getItemsForPlaylist(it) } ?: dao.getAllPlaylistItems())
+                .associateBy { it.downloadedFilePath }
             val playlistName = playlistId?.let { dao.getPlaylistById(it)?.name }.orEmpty()
 
             val mediaItems = files.mapNotNull { file ->
-                val matched = allItems.find { it.downloadedFilePath == file.absolutePath }
+                val matched = allItems[file.absolutePath]
                 matched?.let {
                     MediaItem.Builder()
                         .setMediaId(it.id.toString())
@@ -231,7 +233,8 @@ object PlaylistPlayerManager {
 
             withContext(Dispatchers.Main) {
                 val player = exoPlayer ?: return@withContext
-                if (mediaItems.isEmpty()) return@withContext
+                if (request != requestId || mediaItems.isEmpty()) return@withContext
+                currentPlaylistId = playlistId
                 val safeIndex = startIndex.coerceIn(0, mediaItems.lastIndex)
                 currentPlaylistName = playlistName
                 player.setMediaItems(mediaItems, safeIndex, startPositionMs)
@@ -252,6 +255,7 @@ object PlaylistPlayerManager {
         streamUrl: String,
         info: SongInfo
     ) {
+        requestId++
         currentPlaylistId = null
         currentPlaylistName = null
         clearSavedPlaybackSession(context)
@@ -322,6 +326,7 @@ object PlaylistPlayerManager {
             val files = playableItems.map { it.second }
 
             withContext(Dispatchers.Main) {
+                if (requestId != 0L) return@withContext
                 playPlaylist(
                     context = context,
                     files = files,

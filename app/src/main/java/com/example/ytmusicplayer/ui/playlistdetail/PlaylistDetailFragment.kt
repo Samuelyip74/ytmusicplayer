@@ -1,6 +1,11 @@
 package com.example.ytmusicplayer.ui.playlist
 
 import android.annotation.SuppressLint
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.ytmusicplayer.databinding.FragmentPlaylistDetailBinding
+import com.example.ytmusicplayer.ui.*
+import kotlinx.coroutines.*
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -48,34 +53,14 @@ class PlaylistDetailFragment : Fragment() {
 
     private lateinit var playlistItemAdapter: PlaylistItemAdapter
     private lateinit var recyclerView: RecyclerView
-    private lateinit var playerView: PlayerView
-    private lateinit var playlistTitle: TextView
-    private lateinit var currentTrackTitle: TextView
-    private lateinit var currentTrackImage: ImageView
-    private lateinit var expandedNowPlayingContainer: View
-    private lateinit var collapsedNowPlayingContainer: View
-    private lateinit var collapsedTrackTitle: TextView
-    private lateinit var collapsedTrackImage: ImageView
-    private lateinit var collapsedButtonPlayPause: ImageButton
-    private lateinit var collapsedButtonNext: ImageButton
-    private lateinit var collapsedButtonPrev: ImageButton
-    private lateinit var buttonPlayPause: ImageButton
-    private lateinit var buttonNext: ImageButton
-    private lateinit var buttonPrev: ImageButton
-    private lateinit var buttonShare: ImageButton
-    private lateinit var collapsedButtonShare: ImageButton
-
+    private lateinit var ui: FragmentPlaylistDetailBinding
+    private val player get() = requireNotNull(PlaylistPlayerManager.getPlayer())
+    private var selection: Job? = null
     private var playlistId: Int = -1
     private var playlistName: String = ""
     private val items = mutableListOf<PlaylistItem>()
-    private var isMiniPlayerVisible = false
-
     private val playbackListener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            updatePlayPauseButton()
-        }
-
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        override fun onEvents(player: Player, events: Player.Events) {
             updateCurrentTrackInfo()
         }
     }
@@ -87,7 +72,7 @@ class PlaylistDetailFragment : Fragment() {
             playlistName = it.getString("playlistName").orEmpty()
         }
 
-        setHasOptionsMenu(true)
+
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -95,131 +80,58 @@ class PlaylistDetailFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        recyclerView = view.findViewById(R.id.playlistItemRecyclerView)
-        playerView = view.findViewById(R.id.playerView)
-        playlistTitle = view.findViewById(R.id.playlistTitle)
-        currentTrackTitle = view.findViewById(R.id.currentTrackTitle)
-        currentTrackTitle.setOnClickListener { getCurrentPlaylistItem()?.let(::editSong) }
-        currentTrackImage = view.findViewById(R.id.currentTrackImage)
-        expandedNowPlayingContainer = view.findViewById(R.id.expandedNowPlayingContainer)
-        collapsedNowPlayingContainer = view.findViewById(R.id.collapsedNowPlayingContainer)
-        collapsedTrackTitle = view.findViewById(R.id.collapsedTrackTitle)
-        collapsedTrackImage = view.findViewById(R.id.collapsedTrackImage)
-        collapsedButtonPlayPause = view.findViewById(R.id.collapsedButtonPlayPause)
-        collapsedButtonNext = view.findViewById(R.id.collapsedButtonNext)
-        collapsedButtonPrev = view.findViewById(R.id.collapsedButtonPrev)
-        buttonPlayPause = view.findViewById(R.id.buttonPlayPause)
-        buttonNext = view.findViewById(R.id.buttonNext)
-        buttonPrev = view.findViewById(R.id.buttonPrev)
-        buttonShare = view.findViewById(R.id.buttonShare)
-        collapsedButtonShare = view.findViewById(R.id.collapsedButtonShare)
-
-        playlistTitle.text = playlistName
-        view.findViewById<View>(R.id.openKaraoke).setOnClickListener {
-            findNavController().navigate(R.id.karaokeFragment)
+        ui = FragmentPlaylistDetailBinding.bind(view)
+        recyclerView = ui.playlistItemRecyclerView
+        ui.back.setOnClickListener { findNavController().navigateUp() }
+        ui.playlistTitle.text = playlistName
+        ui.currentTrackTitle.setOnClickListener { getCurrentPlaylistItem()?.let(::editSong) }
+        ui.more.setOnClickListener {
+            val item = getCurrentPlaylistItem() ?: return@setOnClickListener
+            AlertDialog.Builder(requireContext()).setTitle(item.songInfo(requireContext()).label)
+                .setItems(arrayOf("Share MP3", "Edit song")) { _, index ->
+                    if (index == 0) shareCurrentMp3() else editSong(item)
+                }.show()
         }
-
-        playlistItemAdapter = PlaylistItemAdapter(
-            items,
-            onPlay = { playFromItem(it) },
-            onDelete = { deleteItem(it) }
-        )
-
+        ui.openKaraoke.setOnClickListener { findNavController().navigate(R.id.karaokeFragment) }
+        playlistItemAdapter = PlaylistItemAdapter(items, ::playFromItem) { item ->
+            AlertDialog.Builder(requireContext()).setTitle(item.songInfo(requireContext()).label)
+                .setItems(arrayOf("Edit song", "Move to playlist", "Remove from playlist")) { _, index ->
+                    val at = items.indexOf(item)
+                    if (at < 0) return@setItems
+                    when (index) {
+                        0 -> editSong(item)
+                        1 -> showMoveToPlaylistDialog(item, at)
+                        else -> handleDeleteSwipe(item, at)
+                    }
+                }.show()
+        }
         recyclerView.adapter = playlistItemAdapter
         recyclerView.layoutManager = LinearLayoutManager(requireContext())
-        recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                updateNowPlayingCardState()
-            }
-        })
-
-        playerView.player = PlaylistPlayerManager.getPlayer()
-        buttonPlayPause.setOnClickListener { togglePlayPause() }
-        buttonNext.setOnClickListener { skipToNext() }
-        buttonPrev.setOnClickListener { skipToPrevious() }
-        buttonShare.setOnClickListener { shareCurrentMp3() }
-        collapsedButtonPlayPause.setOnClickListener { togglePlayPause() }
-        collapsedButtonNext.setOnClickListener { skipToNext() }
-        collapsedButtonPrev.setOnClickListener { skipToPrevious() }
-        collapsedButtonShare.setOnClickListener { shareCurrentMp3() }
-        collapsedNowPlayingContainer.setOnClickListener {
-            recyclerView.smoothScrollToPosition(0)
-        }
-
-        PlaylistPlayerManager.addListener(playbackListener)
-
-        PlaylistPlayerManager.onPlaylistEnded = {
-            navigateToNextPlaylist()
-        }
-
+        ui.controls.connect(player)
+        ui.controls.prev.setOnClickListener { skipToPrevious() }
+        ui.controls.next.setOnClickListener { skipToNext() }
         setupItemTouchHelper()
         loadItems()
-        updateNowPlayingCardState()
-    }
-
-    private fun updateNowPlayingCardState() {
-        val collapseThresholdPx = (24 * resources.displayMetrics.density).toInt()
-        val shouldShowMiniPlayer = recyclerView.computeVerticalScrollOffset() > collapseThresholdPx
-
-        if (shouldShowMiniPlayer == isMiniPlayerVisible) {
-            return
-        }
-
-        isMiniPlayerVisible = shouldShowMiniPlayer
-
-        if (shouldShowMiniPlayer) {
-            showMiniPlayer()
-        } else {
-            showNowPlayingCard()
-        }
-    }
-
-    private fun showMiniPlayer() {
-        collapsedNowPlayingContainer.alpha = 0f
-        collapsedNowPlayingContainer.translationY = -collapsedNowPlayingContainer.height.coerceAtLeast(1).toFloat() / 3f
-        collapsedNowPlayingContainer.isVisible = true
-        collapsedNowPlayingContainer.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setDuration(160)
-            .start()
-
-        expandedNowPlayingContainer.animate()
-            .alpha(0f)
-            .translationY(-expandedNowPlayingContainer.height.coerceAtLeast(1).toFloat() / 6f)
-            .setDuration(160)
-            .withEndAction {
-                expandedNowPlayingContainer.isVisible = false
-                expandedNowPlayingContainer.alpha = 1f
-                expandedNowPlayingContainer.translationY = 0f
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                PlaylistPlayerManager.addListener(playbackListener)
+                PlaylistPlayerManager.onPlaylistEnded = { navigateToNextPlaylist() }
+                try {
+                    updateCurrentTrackInfo()
+                    while (true) {
+                        ui.controls.tick(player)
+                        delay(250)
+                    }
+                } finally {
+                    PlaylistPlayerManager.removeListener(playbackListener)
+                    PlaylistPlayerManager.onPlaylistEnded = null
+                }
             }
-            .start()
-    }
-
-    private fun showNowPlayingCard() {
-        expandedNowPlayingContainer.alpha = 0f
-        expandedNowPlayingContainer.translationY = -expandedNowPlayingContainer.height.coerceAtLeast(1).toFloat() / 6f
-        expandedNowPlayingContainer.isVisible = true
-        expandedNowPlayingContainer.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setDuration(160)
-            .start()
-
-        collapsedNowPlayingContainer.animate()
-            .alpha(0f)
-            .translationY(-collapsedNowPlayingContainer.height.coerceAtLeast(1).toFloat() / 3f)
-            .setDuration(160)
-            .withEndAction {
-                collapsedNowPlayingContainer.isVisible = false
-                collapsedNowPlayingContainer.alpha = 1f
-                collapsedNowPlayingContainer.translationY = 0f
-            }
-            .start()
+        }
     }
 
     private fun navigateToNextPlaylist() {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             val dao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
             val allPlaylists = dao.getAllPlaylists().sortedBy { it.id }
             val currentIndex = allPlaylists.indexOfFirst { it.id == playlistId }
@@ -228,9 +140,7 @@ class PlaylistDetailFragment : Fragment() {
             if (next != null) {
                 val items = dao.getItemsForPlaylist(next.id).sortedBy { it.position }
 
-                val files = items.mapNotNull { it.downloadedFilePath }
-                    .map { File(it) }
-                    .filter { it.exists() }
+                val files = playable(items).map { it.second }
 
                 if (files.isNotEmpty()) {
                     PlaylistPlayerManager.playPlaylist(requireContext(), files, startIndex = 0, playlistId = next.id)
@@ -254,54 +164,35 @@ class PlaylistDetailFragment : Fragment() {
         }
     }
 
-    private fun updatePlayPauseButton() {
-        val isPlaying = PlaylistPlayerManager.getPlayer()?.isPlaying == true
-        val playPauseIcon = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
-        buttonPlayPause.setImageResource(playPauseIcon)
-        collapsedButtonPlayPause.setImageResource(playPauseIcon)
+    private suspend fun playable(rows: List<PlaylistItem>) = withContext(Dispatchers.IO) {
+        rows.mapNotNull { item ->
+            item.downloadedFilePath?.let(::File)?.takeIf { it.isFile && it.length() > 0 }?.let { item to it }
+        }
     }
 
-    @SuppressLint("NotifyDataSetChanged")
     private fun loadItems() {
-        lifecycleScope.launch {
-            items.clear()
+        selection = viewLifecycleOwner.lifecycleScope.launch {
             val dao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
-            items.addAll(dao.getItemsForPlaylist(playlistId).sortedBy { it.position })
+            val rows = dao.getItemsForPlaylist(playlistId)
+            items.clear()
+            items.addAll(rows)
             playlistItemAdapter.notifyDataSetChanged()
-
-            val files = items.mapNotNull { it.downloadedFilePath }
-                .map { File(it) }
-                .filter { it.exists() }
-
-            if (files.isNotEmpty()) {
-                val player = PlaylistPlayerManager.getPlayer()
-                val savedSession = PlaylistPlayerManager.getSavedPlaybackSession(requireContext())
-                val isCurrentPlaylistLoaded =
-                    PlaylistPlayerManager.currentPlaylistId == playlistId &&
-                        player != null &&
-                        player.mediaItemCount > 0 &&
-                        player.currentMediaItemIndex != C.INDEX_UNSET
-                val shouldWaitForRestore =
-                    savedSession?.playlistId == playlistId &&
-                        (player == null || player.mediaItemCount == 0)
-
-                if (!isCurrentPlaylistLoaded && !shouldWaitForRestore) {
-                    PlaylistPlayerManager.playPlaylist(requireContext(), files, playlistId)
-                }
-
-                updateCurrentTrackInfo()
-
-                recyclerView.postDelayed({
-                    updatePlayPauseButton()
-                }, 300)
-            } else {
-                Toast.makeText(requireContext(), "No downloaded songs to play.", Toast.LENGTH_SHORT).show()
-            }
+            ui.queueLabel.text = if (rows.isEmpty()) "No songs in this playlist" else "Playlist  ·  ${rows.size}"
+            ui.queueLabel.isVisible = playlistId >= 0
+            updateCurrentTrackInfo()
+            val restored = PlaylistPlayerManager.getSavedPlaybackSession(requireContext())
+            if (arguments?.getBoolean("session") == true || playlistId < 0 ||
+                PlaylistPlayerManager.currentPlaylistId == playlistId && player.mediaItemCount > 0 ||
+                restored?.playlistId == playlistId && player.mediaItemCount == 0) return@launch
+            val files = playable(rows).map { it.second }
+            if (files.isNotEmpty()) PlaylistPlayerManager.playPlaylist(requireContext(), files, playlistId)
+            else if (rows.isNotEmpty()) ui.queueLabel.text = "No local MP3s · Tap a song to retry"
         }
     }
 
     private fun playFromItem(selectedItem: PlaylistItem) {
-        viewLifecycleOwner.lifecycleScope.launch {
+        selection?.cancel()
+        selection = viewLifecycleOwner.lifecycleScope.launch {
             val dao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
             val latest = dao.getItemsForPlaylist(playlistId)
             val selected = latest.find { it.id == selectedItem.id } ?: return@launch
@@ -314,24 +205,13 @@ class PlaylistDetailFragment : Fragment() {
         }
     }
 
-    private fun playDownloadedItem(selectedItem: PlaylistItem) {
-        val playableItems = items.mapNotNull { item ->
-            item.downloadedFilePath
-                ?.let(::File)
-                ?.takeIf { it.isFile && it.length() > 0 }
-                ?.let { file -> item to file }
-        }
-
+    private suspend fun playDownloadedItem(selectedItem: PlaylistItem) {
+        val playableItems = playable(items.toList())
         val files = playableItems.map { it.second }
         val startIndex = playableItems.indexOfFirst { (item, _) -> item.id == selectedItem.id }
 
         if (files.isNotEmpty() && startIndex >= 0) {
             PlaylistPlayerManager.playPlaylist(requireContext(), files, playlistId, startIndex)
-            recyclerView.postDelayed({
-                updateCurrentTrackInfo()
-                updatePlayPauseButton()
-                updateNotificationBanner(context, playlistId)
-            }, 300)
         } else {
             if (SearchSessionStore.downloadStates.containsKey(selectedItem.videoId)) {
                 Toast.makeText(requireContext(), "Download in progress", Toast.LENGTH_SHORT).show()
@@ -353,34 +233,6 @@ class PlaylistDetailFragment : Fragment() {
         }
     }
 
-    private fun togglePlayPause() {
-        val player = PlaylistPlayerManager.getPlayer()
-        if (player == null || player.currentMediaItemIndex == C.INDEX_UNSET) {
-            val files = items.mapNotNull { it.downloadedFilePath }
-                .map { File(it) }
-                .filter { it.exists() }
-
-            if (files.isNotEmpty()) {
-                PlaylistPlayerManager.playPlaylist(requireContext(), files, playlistId)
-                updatePlayPauseButton()
-                updateNotificationBanner(context, playlistId)
-                recyclerView.postDelayed({ updateCurrentTrackInfo() }, 300)
-            } else {
-                Toast.makeText(requireContext(), "No downloaded songs to play.", Toast.LENGTH_SHORT).show()
-            }
-            return
-        }
-
-        if (player.isPlaying) {
-            player.pause()
-        } else {
-            player.play()
-        }
-
-        updatePlayPauseButton()
-        updateNotificationBanner(context, playlistId)
-    }
-
     private fun skipToNext() {
         val player = PlaylistPlayerManager.getPlayer()
 
@@ -389,11 +241,6 @@ class PlaylistDetailFragment : Fragment() {
         if (player.currentMediaItemIndex < player.mediaItemCount - 1) {
             player.seekToNext()
             player.play()
-            recyclerView.postDelayed({
-                updateCurrentTrackInfo()
-                updatePlayPauseButton()
-                updateNotificationBanner(context, playlistId)
-            }, 300)
         } else {
             navigateToNextPlaylist()
         }
@@ -407,14 +254,9 @@ class PlaylistDetailFragment : Fragment() {
         if (player.hasPreviousMediaItem()) {
             player.seekToPrevious()
             player.play()
-            recyclerView.postDelayed({
-                updateCurrentTrackInfo()
-                updatePlayPauseButton()
-                updateNotificationBanner(context, playlistId)
-            }, 300)
         }
         else {
-            lifecycleScope.launch {
+            viewLifecycleOwner.lifecycleScope.launch {
                 val dao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
                 val allPlaylists = dao.getAllPlaylists().sortedBy { it.id }
                 val currentIndex = allPlaylists.indexOfFirst { it.id == playlistId }
@@ -423,9 +265,7 @@ class PlaylistDetailFragment : Fragment() {
                 if (previous != null) {
                     val items = dao.getItemsForPlaylist(previous.id).sortedBy { it.position }
 
-                    val files = items.mapNotNull { it.downloadedFilePath }
-                        .map { File(it) }
-                        .filter { it.exists() }
+                    val files = playable(items).map { it.second }
 
                     if (files.isNotEmpty()) {
                         PlaylistPlayerManager.playPlaylist(requireContext(), files, startIndex = 0, playlistId = previous.id)
@@ -451,15 +291,13 @@ class PlaylistDetailFragment : Fragment() {
 
     }
 
-    private fun shareCurrentMp3() {
+    private fun shareCurrentMp3() = viewLifecycleOwner.lifecycleScope.launch {
         val currentItem = getCurrentPlaylistItem()
-        val mp3File = currentItem?.downloadedFilePath
-            ?.let(::File)
-            ?.takeIf { it.exists() && it.isFile }
+        val mp3File = withContext(Dispatchers.IO) { currentItem?.downloadedFilePath?.let(::File)?.takeIf { it.isFile } }
 
-        if (mp3File == null) {
+        if (mp3File == null || currentItem == null) {
             Toast.makeText(requireContext(), "Current song is not available to share.", Toast.LENGTH_SHORT).show()
-            return
+            return@launch
         }
 
         val uri = FileProvider.getUriForFile(
@@ -535,62 +373,21 @@ class PlaylistDetailFragment : Fragment() {
     }
 
     private fun updateCurrentTrackInfo() {
-        val player = PlaylistPlayerManager.getPlayer() ?: return
-        val mediaItem = player.currentMediaItem ?: return
-
-        val title = mediaItem.mediaMetadata.displayTitle?.toString()
-            ?: mediaItem.localConfiguration?.uri?.lastPathSegment
-                ?.removeSuffix(".mp3")
-                ?.replace("_", " ")
-
-        currentTrackTitle.text = title ?: "-"
-        collapsedTrackTitle.text = title ?: "-"
-
-        val matchedItem = getCurrentPlaylistItem()
-
-        val thumbnailUrl = matchedItem?.thumbnailUrl
-        if (!thumbnailUrl.isNullOrEmpty()) {
-            Glide.with(requireContext())
-                .load(thumbnailUrl)
-                .error(R.drawable.ic_music_placeholder)
-                .into(currentTrackImage)
-
-            Glide.with(requireContext())
-                .load(thumbnailUrl)
-                .error(R.drawable.ic_music_placeholder)
-                .into(collapsedTrackImage)
-        } else {
-            currentTrackImage.setImageResource(R.drawable.ic_music_placeholder)
-            collapsedTrackImage.setImageResource(R.drawable.ic_music_placeholder)
-        }
-    }
-
-    private fun updateNotificationBanner(context: Context?, playlistId: Int) {
-        val player = PlaylistPlayerManager.getPlayer()
-        val currentItem = player?.currentMediaItem
-        val title = currentItem?.mediaMetadata?.title?.toString() ?: "Unknown Title"
-        val artist = currentItem?.mediaMetadata?.artist?.toString() ?: "Unknown Artist"
-
-        context?.let {
-            showMediaNotification(
-                context = it,
-                isPlaying = player?.isPlaying == true,
-                title = title,
-                artist = artist,
-                mediaSession = PlaylistPlayerManager.mediaSessionCompat,
-                playlistId
-            )
-        }
-    }
-
-    @SuppressLint("NotifyDataSetChanged")
-    private fun deleteItem(item: PlaylistItem) {
-        lifecycleScope.launch {
-            val dao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
-            dao.deletePlaylistItem(item)
-            items.remove(item)
-            playlistItemAdapter.notifyDataSetChanged()
-        }
+        val item = player.currentMediaItem?.takeIf { (PlaylistPlayerManager.currentPlaylistId ?: -1) == playlistId }
+        val meta = item?.mediaMetadata
+        ui.currentTrackTitle.text = meta?.title ?: "Select a song"
+        ui.artist.text = meta?.artist
+        ui.currentTrackImage.isVisible = item != null
+        if (item != null) ui.currentTrackImage.cover(meta?.artworkUri, item.mediaId)
+        ui.more.isVisible = getCurrentPlaylistItem() != null
+        ui.openKaraoke.isVisible = item?.localConfiguration?.tag is File
+        ui.controls.root.isVisible = item != null
+        ui.controls.play.bindPlayback(player)
+        ui.controls.prev.isVisible = playlistId >= 0
+        ui.controls.next.isVisible = playlistId >= 0
+        ui.error.isVisible = item != null && player.playerError != null
+        ui.error.text = "Cannot play this file. Press play to retry or select another song."
+        playlistItemAdapter.current = item?.mediaId
     }
 
     private fun setupItemTouchHelper() {
@@ -662,29 +459,19 @@ class PlaylistDetailFragment : Fragment() {
             return
         }
 
-        items.removeAt(position)
-        playlistItemAdapter.notifyItemRemoved(position)
-
-        Snackbar.make(requireView(), "Removed \"${item.songInfo(requireContext()).label}\"", Snackbar.LENGTH_LONG)
-            .setAction("UNDO") {
-                items.add(position, item)
-                playlistItemAdapter.notifyItemInserted(position)
-            }
-            .addCallback(object : Snackbar.Callback() {
-                override fun onDismissed(snackbar: Snackbar?, event: Int) {
-                    if (event != DISMISS_EVENT_ACTION) {
-                        lifecycleScope.launch {
-                            val dao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
-                            dao.deletePlaylistItem(item)
-                            item.downloadedFilePath?.let { path ->
-                                File(path).takeIf { it.exists() }?.delete()
-                            }
-                            persistVisiblePlaylistOrder(dao)
-                        }
-                    }
+        playlistItemAdapter.notifyItemChanged(position)
+        AlertDialog.Builder(requireContext()).setTitle("Remove song?")
+            .setMessage("Remove ${item.songInfo(requireContext()).label} from this playlist? The MP3 will be kept.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Remove") { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val dao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
+                    dao.deletePlaylistItem(item)
+                    items.remove(item)
+                    playlistItemAdapter.notifyDataSetChanged()
+                    persistVisiblePlaylistOrder(dao)
                 }
-            })
-            .show()
+            }.show()
     }
 
     private fun showMoveToPlaylistDialog(item: PlaylistItem, position: Int) {
@@ -694,7 +481,7 @@ class PlaylistDetailFragment : Fragment() {
             return
         }
 
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             val dao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
             val targetPlaylists = dao.getAllPlaylists()
                 .filter { it.id != playlistId }
@@ -713,7 +500,7 @@ class PlaylistDetailFragment : Fragment() {
                 .setTitle("Move to Playlist")
                 .setItems(names) { dialog, index ->
                     handled = true
-                    lifecycleScope.launch {
+                    viewLifecycleOwner.lifecycleScope.launch {
                         moveItemToPlaylist(item, position, targetPlaylists[index].id, targetPlaylists[index].name)
                     }
                     dialog.dismiss()
@@ -777,41 +564,18 @@ class PlaylistDetailFragment : Fragment() {
     }
 
     private fun persistItemOrder() {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             val dao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
             persistVisiblePlaylistOrder(dao)
         }
     }
 
     private suspend fun persistVisiblePlaylistOrder(dao: com.example.ytmusicplayer.database.dao.PlaylistDao) {
-        items.forEachIndexed { index, item ->
+        ui.queueLabel.text = "Playlist  ·  ${items.size}"
+        items.toList().forEachIndexed { index, item ->
             item.position = index
             dao.updatePosition(item.id, index)
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            android.R.id.home -> {
-                requireActivity().onBackPressedDispatcher.onBackPressed()
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
-        }
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        playerView.player = null
-        PlaylistPlayerManager.removeListener(playbackListener)
-        PlaylistPlayerManager.onPlaylistEnded = null
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        //PlaylistPlayerManager.release()
-    }
 }
-
-

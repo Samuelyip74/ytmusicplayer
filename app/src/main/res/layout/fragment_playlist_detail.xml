@@ -1,223 +1,52 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/playlistDetailLayout"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="12dp">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical">
-    <TextView
-        android:id="@+id/playlistTitle"
-        android:layout_width="0dp"
-        android:layout_weight="1"
-        android:maxLines="1"
-        android:ellipsize="end"
-        android:layout_height="wrap_content"
-        android:paddingBottom="4dp"
-        android:text="Playlist Title"
-        android:textColor="@color/white"
-        android:textSize="18sp"
-        android:textStyle="bold" />
-        <Button
-            android:id="@+id/openKaraoke"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:text="@string/sing"
-            android:textAllCaps="false"
-            android:textColor="#102325"
-            android:backgroundTint="#65E6CC" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/expandedNowPlayingContainer"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/currentTrackTitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingBottom="8dp"
-            android:text=" "
-            android:textColor="@color/white"
-            android:textSize="14sp"
-            android:textStyle="italic" />
-
-        <ImageView
-            android:id="@+id/currentTrackImage"
-            android:layout_width="match_parent"
-            android:layout_height="160dp"
-            android:layout_marginBottom="12dp"
-            android:background="#19353B"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_music_placeholder" />
-
-        <androidx.media3.ui.PlayerView
-            android:id="@+id/playerView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp"
-            android:visibility="gone" />
-
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+        android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:paddingHorizontal="16dp">
+    <LinearLayout android:id="@+id/toolbar"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <ImageButton android:id="@+id/back"
+        android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_collapse" android:contentDescription="Collapse player" android:background="?attr/selectableItemBackgroundBorderless" app:tint="@color/ink"/>
         <LinearLayout
-            android:id="@+id/playerControls"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <ImageButton
-                android:id="@+id/buttonPrev"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:background="@drawable/bg_mini_player_button"
-                android:contentDescription="Previous"
-                android:padding="12dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_previous"
-                android:tint="@color/white" />
-
-            <ImageButton
-                android:id="@+id/buttonPlayPause"
-                android:layout_width="60dp"
-                android:layout_height="60dp"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="12dp"
-                android:background="@drawable/bg_mini_player_button"
-                android:contentDescription="Play or pause"
-                android:padding="12dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_play"
-                android:tint="@color/white" />
-
-            <ImageButton
-                android:id="@+id/buttonNext"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_marginEnd="12dp"
-                android:background="@drawable/bg_mini_player_button"
-                android:contentDescription="Next"
-                android:padding="12dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_next"
-                android:tint="@color/white" />
-
-            <ImageButton
-                android:id="@+id/buttonShare"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:background="@drawable/bg_mini_player_button"
-                android:contentDescription="Share MP3"
-                android:padding="12dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_share"
-                android:tint="@color/white" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/collapsedNowPlayingContainer"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
-        android:background="#1A1A1A"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="8dp"
-        android:visibility="gone">
-
-        <ImageView
-            android:id="@+id/collapsedTrackImage"
-            android:layout_width="80dp"
-            android:layout_height="50dp"
-            android:scaleType="centerCrop"
-            android:src="@drawable/ic_music_placeholder" />
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
+        android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1">
             <TextView
-                android:id="@+id/collapsedTrackTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/white"
-                android:textSize="14sp" />
-
-            <LinearLayout
-                android:id="@+id/collapsedPlayerControls"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageButton
-                    android:id="@+id/collapsedButtonPrev"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="@drawable/bg_mini_player_button"
-                    android:contentDescription="Previous"
-                    android:padding="9dp"
-                    android:scaleType="centerInside"
-                    android:src="@drawable/ic_previous"
-                    android:tint="@color/white" />
-
-                <ImageButton
-                    android:id="@+id/collapsedButtonPlayPause"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="6dp"
-                    android:background="@drawable/bg_mini_player_button"
-                    android:contentDescription="Play or pause"
-                    android:padding="9dp"
-                    android:scaleType="centerInside"
-                    android:src="@drawable/ic_play"
-                    android:tint="@color/white" />
-
-                <ImageButton
-                    android:id="@+id/collapsedButtonNext"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="6dp"
-                    android:background="@drawable/bg_mini_player_button"
-                    android:contentDescription="Next"
-                    android:padding="9dp"
-                    android:scaleType="centerInside"
-                    android:src="@drawable/ic_next"
-                    android:tint="@color/white" />
-
-                <ImageButton
-                    android:id="@+id/collapsedButtonShare"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="6dp"
-                    android:background="@drawable/bg_mini_player_button"
-                    android:contentDescription="Share MP3"
-                    android:padding="9dp"
-                    android:scaleType="centerInside"
-                    android:src="@drawable/ic_share"
-                    android:tint="@color/white" />
-            </LinearLayout>
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/secondary"
+        android:text="Now playing" android:gravity="center"/>
+            <TextView android:id="@+id/playlistTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="@color/ink" android:textStyle="bold" android:gravity="center"/>
         </LinearLayout>
+        <ImageButton android:id="@+id/more"
+        android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_more" android:contentDescription="More actions" android:background="?attr/selectableItemBackgroundBorderless" app:tint="@color/ink"/>
     </LinearLayout>
-
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/playlistItemRecyclerView"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:scrollbars="vertical" />
-
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <com.google.android.material.appbar.AppBarLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@color/background_dark" app:elevation="0dp">
+            <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" app:layout_scrollFlags="scroll|enterAlways">
+                <ImageView android:id="@+id/currentTrackImage"
+        android:layout_width="match_parent" android:layout_height="184dp" android:scaleType="centerCrop" android:importantForAccessibility="no" android:layout_marginVertical="10dp"/>
+                <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                    <LinearLayout
+        android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1">
+                        <TextView android:id="@+id/currentTrackTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="22sp" android:textColor="@color/ink" android:textStyle="bold"/>
+                        <TextView android:id="@+id/artist"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/secondary"/>
+                    </LinearLayout>
+                    <com.google.android.material.button.MaterialButton android:id="@+id/openKaraoke"
+        android:layout_width="wrap_content" android:layout_height="wrap_content" style="@style/MainAction"
+        android:text="Sing" app:icon="@drawable/ic_microphone" app:iconTint="@color/on_mint"/>
+                </LinearLayout>
+                <TextView android:id="@+id/error"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/danger" android:visibility="gone" android:gravity="center" android:accessibilityLiveRegion="polite"/>
+                <include android:id="@+id/controls" layout="@layout/transport"/>
+                <View
+        android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/outline"/>
+                <TextView android:id="@+id/queueLabel"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="17sp" android:textColor="@color/ink" android:textStyle="bold"
+        android:text="Playlist" android:paddingVertical="10dp"/>
+            </LinearLayout>
+        </com.google.android.material.appbar.AppBarLayout>
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/playlistItemRecyclerView"
+        android:layout_width="match_parent" android:layout_height="match_parent" app:layout_behavior="@string/appbar_scrolling_view_behavior"/>
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
 </LinearLayout>
