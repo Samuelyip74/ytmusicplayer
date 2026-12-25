@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal object KaraokeLibrary {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
-    private data class Request(val source: File, val language: String?)
+    private data class Request(val source: File, val language: String?, val repair: Boolean)
     private val pending = linkedMapOf<String, Request>()
     private val revisions = ConcurrentHashMap<String, Long>()
     private var running: String? = null
@@ -58,11 +58,11 @@ internal object KaraokeLibrary {
         }
     }
 
-    fun enqueue(context: Context, source: File, priority: Boolean = false, language: String? = null) {
+    fun enqueue(context: Context, source: File, priority: Boolean = false, language: String? = null, repair: Boolean = false) {
         val app = context.applicationContext
         val dir = directory(app, source)
-        if (!source.isFile || (language == null && File(dir, LYRICS_FILE).isFile)) return
-        val request = Request(source, language)
+        if (!source.isFile || (!repair && language == null && File(dir, LYRICS_FILE).isFile)) return
+        val request = Request(source, language, repair)
         synchronized(pending) {
             if (!priority && !automatic(app)) return
             if (running == dir.name) return
@@ -88,7 +88,7 @@ internal object KaraokeLibrary {
                     val file = job.source
                     val target = directory(app, file)
                     if (target.name != key || !file.isFile ||
-                        (job.language == null && File(target, LYRICS_FILE).isFile)) {
+                        (!job.repair && job.language == null && File(target, LYRICS_FILE).isFile)) {
                         messages.remove(key)
                         continue
                     }
@@ -97,7 +97,14 @@ internal object KaraokeLibrary {
                         work.deleteRecursively()
                         check(work.mkdirs()) { "Cannot create workspace" }
                         val engine = KaraokeEngine(app)
-                        if (target.isDirectory) {
+                        if (job.repair && target.isDirectory) {
+                            // Restore only the missing/damaged backing, keeping the existing words and vocals.
+                            engine.process(file, work) { messages[key] = it }
+                            check(target == directory(app, file)) { "Song changed" }
+                            check(File(work, "backing.mp3").renameTo(File(target, "backing.mp3"))) {
+                                "Cannot replace instrumental"
+                            }
+                        } else if (target.isDirectory) {
                             messages[key] = "Updating lyrics"
                             engine.refresh(target, work, job.language ?: "auto") { messages[key] = it }
                         } else {

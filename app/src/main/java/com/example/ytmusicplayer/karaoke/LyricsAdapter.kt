@@ -5,7 +5,7 @@ import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
-import android.util.TypedValue
+import com.example.ytmusicplayer.R
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.TextView
@@ -19,12 +19,23 @@ internal class LyricsAdapter(
     class Row(val label: TextView) : RecyclerView.ViewHolder(label)
 
     private val layout = LinearLayoutManager(list.context)
-    private val accent = Color.parseColor("#65E6CC")
-    private val muted = Color.parseColor("#ABBDC6")
+    private val accent = list.context.getColor(R.color.mint)
+    private val muted = list.context.getColor(R.color.muted)
     private var lines = emptyList<List<Cue>>()
     private var current = -1
     private var word = -1
+    var activeSize = list.context.getSharedPreferences("karaoke", 0).getInt("size", 28)
+        set(value) {
+            field = value
+            notifyItemRangeChanged(0, itemCount)
+            list.post { follow() }
+        }
+    var onBrowse: (Boolean) -> Unit = {}
     private var browsing = false
+        set(value) {
+            field = value
+            onBrowse(value)
+        }
     private var followAfter = 0L
     private var rowHeight = (48 * list.resources.displayMetrics.density).toInt()
 
@@ -33,8 +44,10 @@ internal class LyricsAdapter(
         list.itemAnimator = null
         list.adapter = this
         list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            val height = (list.height / 5).coerceIn(1, (72 * list.resources.displayMetrics.density).toInt())
-            if (height != rowHeight) {
+            val height = (list.height / 5).coerceIn((48 * list.resources.displayMetrics.density).toInt(), (72 * list.resources.displayMetrics.density).toInt())
+            val edge = ((list.height - height) / 2).coerceAtLeast(0)
+            if (height != rowHeight || list.paddingTop != edge) {
+                list.setPadding(0, edge, 0, edge)
                 rowHeight = height
                 // Request another layout after RecyclerView finishes its current pass.
                 list.post {
@@ -71,14 +84,14 @@ internal class LyricsAdapter(
 
     fun update(ms: Long, playing: Boolean) {
         if (lines.isEmpty()) return
-        val line = lines.indexOfLast { it.first().ms <= ms }.coerceAtLeast(0)
-        val active = lines[line].activeAt(ms)
+        val line = lines.lineAt(ms)
+        val active = lines.getOrNull(line)?.activeAt(ms) ?: -1
         val previous = current
         if (previous != line || active != word) {
             current = line
             word = active
             if (previous >= 0 && previous != line) notifyItemChanged(previous)
-            notifyItemChanged(line)
+            if (line >= 0) notifyItemChanged(line)
         }
         val resume = browsing && playing && list.scrollState == RecyclerView.SCROLL_STATE_IDLE &&
             SystemClock.uptimeMillis() >= followAfter
@@ -87,21 +100,25 @@ internal class LyricsAdapter(
     }
 
     private fun center(animate: Boolean) {
-        if (current < 0 || list.height == 0) return
-        val target = (list.height - rowHeight) / 2
+        if (list.height == 0) return
+        if (current < 0) {
+            layout.scrollToPositionWithOffset(0, 0)
+            return
+        }
         val row = layout.findViewByPosition(current)
-        if (animate && row != null) list.smoothScrollBy(0, row.top - target)
-        else layout.scrollToPositionWithOffset(current, target)
+        val target = ((list.height - (row?.height ?: rowHeight)) / 2).coerceAtLeast(0)
+        if (animate && android.animation.ValueAnimator.areAnimatorsEnabled() && row != null) list.smoothScrollBy(0, row.top - target)
+        else layout.scrollToPositionWithOffset(current, target - list.paddingTop)
     }
 
     override fun getItemCount() = lines.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Row(TextView(parent.context).apply {
-        layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight)
+        layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         gravity = Gravity.CENTER
-        maxLines = 2
+
         includeFontPadding = false
-        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        isFocusable = true
     })
 
     override fun onBindViewHolder(holder: Row, position: Int) {
@@ -111,15 +128,15 @@ internal class LyricsAdapter(
         line.forEachIndexed { i, cue ->
             val start = text.length
             text.append(if (i == 0) cue.text.trimStart() else cue.text)
-            if (selected && i == word) {
+            if (selected && (line.size == 1 || i <= word)) {
                 text.setSpan(ForegroundColorSpan(accent), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
         holder.label.apply {
-            if (layoutParams.height != rowHeight) {
-                layoutParams = layoutParams.apply { height = rowHeight }
-            }
-            setAutoSizeTextTypeUniformWithConfiguration(10, if (selected) 25 else 19, 1, TypedValue.COMPLEX_UNIT_SP)
+            minimumHeight = rowHeight
+            isSelected = selected
+            textSize = if (selected) activeSize.toFloat() else 18f
+            setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
             setTextColor(if (selected) Color.WHITE else muted)
             setText(text)
             setOnClickListener {

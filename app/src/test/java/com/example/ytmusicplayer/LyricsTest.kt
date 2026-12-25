@@ -5,6 +5,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LyricsTest {
+    @Test fun timelineHandlesIntroDuplicateTimesGapsAndBackwardSeek() {
+        val lines = linesFor(listOf(Cue(5000, "End"), Cue(100, "一"), Cue(100, "二"),
+            Cue(-1, "bad"), Cue(800, ""), Cue(1100, "三")))
+        assertEquals(listOf("一", "二", "三"), lines[0].map { it.text })
+        assertEquals(-1, lines.lineAt(99))
+        assertEquals(0, lines.lineAt(100))
+        assertEquals(1, lines.first().activeAt(100))
+        assertEquals(-1, lines.first().activeAt(4900))
+        assertEquals(1, lines.lineAt(5000))
+        assertEquals(0, lines.lineAt(4999))
+        assertEquals(-1, linesFor(emptyList()).lineAt(0))
+    }
+
     @Test fun paraformerKeepsChineseTimingAndGroupsEnglishSubwords() {
         val tokens = paraformerTokens(arrayOf("早", "good", "morn@@", "ing", "安"))
         val words = timedWords(tokens, floatArrayOf(0f, .25f, .5f, .75f, 1f), 1500, emptyMap())

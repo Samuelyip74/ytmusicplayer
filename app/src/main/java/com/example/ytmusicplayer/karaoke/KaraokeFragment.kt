@@ -19,7 +19,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withResumed
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import com.bumptech.glide.Glide
+import com.example.ytmusicplayer.ui.*
+import androidx.navigation.fragment.findNavController
 import com.example.ytmusicplayer.PlaylistPlayerManager
 import com.example.ytmusicplayer.R
 import com.example.ytmusicplayer.databinding.FragmentKaraokeBinding
@@ -31,8 +32,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
-    private val mint = Color.parseColor("#65E6CC")
-    private val slate = Color.parseColor("#30444F")
+    private var starting = false
+    private var switching = false
+    private var failedBacking: String? = null
     private val player get() = requireNotNull(PlaylistPlayerManager.getPlayer())
     private val mic = LiveMic()
     private var micUi: FragmentKaraokeBinding? = null
@@ -57,14 +59,19 @@ class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
     private val playbackListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) stopMic()
-            else if (waitingToRecord) recordSong()
+            else if (waitingToRecord) {
+                val ui = micUi
+                val item = backingItem
+                if (ui != null && item != null && item === player.currentMediaItem && isResumed) beginTake(ui, item)
+                else stopRecording()
+            }
             micUi?.liveMic?.isEnabled = isPlaying
         }
 
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int
         ) {
-            if (mic.take != null) stopRecording()
+            if (mic.take != null || starting || waitingToRecord) stopRecording()
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -75,6 +82,7 @@ class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
             stopMic()
             requestedItem = null
             backingItem = null
+            starting = false
             micUi?.micControls?.isVisible = false
         }
     }
@@ -105,6 +113,21 @@ class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
         val ui = micUi ?: return
         val item = backingItem ?: return
         if (item !== player.currentMediaItem || !isResumed || !hasPermission(item, true)) return
+        if (starting) return
+        starting = true
+        val app = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val free = withContext(Dispatchers.IO) { app.noBackupFilesDir.usableSpace }
+            if (item !== backingItem || item !== player.currentMediaItem || !isResumed || !starting) return@launch
+            starting = false
+            if (free < 8_000_000L) {
+                stopRecording()
+                message("Free some storage before recording.")
+            } else beginTake(ui, item)
+        }
+    }
+
+    private fun beginTake(ui: FragmentKaraokeBinding, item: MediaItem) {
         if (!player.isPlaying) {
             if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
             waitingToRecord = true
@@ -116,11 +139,12 @@ class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
         val backing = File(requireNotNull(item.localConfiguration?.uri?.path))
         mic.take = SingingTake(requireContext().applicationContext,
             item.mediaMetadata.displayTitle?.toString() ?: "Sing", backing, player.currentPosition)
-        ui.record.text = "■ 0:00"
+        ui.record.text = "Starting…"
         if (!mic.monitoring) startInput()
     }
 
     private fun stopRecording() {
+        starting = false
         waitingToRecord = false
         val take = mic.take
         mic.take = null
@@ -154,7 +178,11 @@ class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
         micUi = ui
         PlaylistPlayerManager.addListener(playbackListener)
         ui.record.setOnClickListener {
-            if (mic.take != null || waitingToRecord) stopRecording() else recordSong()
+            when {
+                mic.take != null || waitingToRecord || starting -> stopRecording()
+                backingItem == null -> message("Select a prepared instrumental to record.")
+                else -> recordSong()
+            }
         }
         ui.recordings.setOnClickListener {
             player.pause()
@@ -182,38 +210,23 @@ class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
                 if (mic.take == null) startInput()
             }
         }
-        val lyricsAdapter = LyricsAdapter(ui.lyrics) { player.seekTo(it) }
         val app = requireContext().applicationContext
-        ui.automatic.isChecked = KaraokeLibrary.automatic(app)
-        ui.automatic.setOnCheckedChangeListener { _, enabled ->
-            KaraokeLibrary.setAutomatic(app, enabled)
-        }
-        ui.prev.setOnClickListener { player.seekToPreviousMediaItem() }
-        ui.next.setOnClickListener { player.seekToNextMediaItem() }
-        ui.play.setOnClickListener {
-            if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) player.pause()
-            else {
-                if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-                player.play()
-            }
-        }
-        ui.seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onStartTrackingTouch(bar: SeekBar) = Unit
-            override fun onStopTrackingTouch(bar: SeekBar) {
-                player.seekTo(bar.progress.toLong())
-                lyricsAdapter.follow()
-            }
-            override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) = Unit
-        })
+        view.keepScreenOn = app.getSharedPreferences("karaoke", 0).getBoolean("awake", false)
+        val lyrics = LyricsAdapter(ui.lyrics) { if (player.isCurrentMediaItemSeekable) player.seekTo(it) }
+        lyrics.onBrowse = { ui.follow.isVisible = it }
+        ui.follow.setOnClickListener { lyrics.follow() }
+        ui.size.setOnClickListener { chooseSize(ui.title) { lyrics.activeSize = it } }
+        ui.back.setOnClickListener { findNavController().navigateUp() }
+        ui.controls.prev.setOnClickListener { player.seekToPreviousMediaItem() }
+        ui.controls.next.setOnClickListener { player.seekToNextMediaItem() }
+        ui.controls.connect(player) { lyrics.follow() }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var item: MediaItem? = null
-                var dir: File? = null
-                var lines: List<List<Cue>>? = null
+                var folder: File? = null
                 var revision = -1L
-                var lastProgress: String? = null
-                var lastState = ""
-                var lastTime = ""
+                var assets: Assets? = null
+                var lastState: String? = null
                 var lastPlaying: Boolean? = null
                 while (true) {
                     ui.inputRow.isVisible = mic.monitoring || mic.take != null
@@ -223,144 +236,168 @@ class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
                         if (ui.inputLabel.text != label) ui.inputLabel.text = label
                     }
                     mic.take?.let {
-                        val elapsed = "■ ${clock(it.durationMs)}"
+                        val elapsed = if (it.durationMs == 0L) "Starting…" else "● Stop ${clock(it.durationMs)}"
                         if (ui.record.text.toString() != elapsed) ui.record.text = elapsed
                     }
                     val current = player.currentMediaItem
+                    val source = current?.localConfiguration?.tag as? File
                     if (item !== current || lastPlaying == null) {
                         item = current
-                        val source = current?.localConfiguration?.tag as? File
-                        dir = source?.let { KaraokeLibrary.directory(app, it) }
-                        lines = null
                         revision = -1L
-                        lastProgress = null
-                        ui.retranscribe.isEnabled = true
-                        ui.retranscribe.isVisible = false
-                        ui.retranscribe.setOnClickListener {
-                            if (source == null) return@setOnClickListener
-                            AlertDialog.Builder(requireContext())
-                                .setTitle("Recognize vocals again")
-                                .setItems(arrayOf("Automatic · Detect language", "Mandarin · Paraformer",
-                                    "Mandarin · SenseVoice", "Cantonese · 粤语", "English")) { _, index ->
-                                    val language = listOf("auto", "zh", "sense-zh", "yue", "en")[index]
-                                    KaraokeLibrary.enqueue(app, source, priority = true, language = language)
-                                }
-                                .show()
-                        }
-                        lastState = ""
-                        ui.title.text = current?.mediaMetadata?.displayTitle ?: "Select a downloaded song"
-                        Glide.with(view).load(current?.mediaMetadata?.artworkUri)
-                            .placeholder(R.drawable.ic_music_placeholder).into(ui.artwork)
-                        ui.prepare.setOnClickListener {
-                            if (source != null) KaraokeLibrary.enqueue(app, source, priority = true)
-                        }
-                        lyricsAdapter.submit(emptyList())
-                        ui.emptyLyrics.isVisible = true
-                        for (button in listOf(ui.original, ui.backing)) {
-                            button.isEnabled = false
-                            button.isSelected = false
-                            button.backgroundTintList = ColorStateList.valueOf(slate)
-                            button.imageTintList = ColorStateList.valueOf(Color.LTGRAY)
-                        }
+                        assets = null
+                        lastState = null
+                        lyrics.submit(emptyList())
+                        ui.title.text = current?.mediaMetadata?.title ?: current?.mediaMetadata?.displayTitle
+                            ?: "Select a downloaded song"
+                        ui.artist.text = current?.mediaMetadata?.artist
+                        ui.artwork.cover(current?.mediaMetadata?.artworkUri, current?.mediaId.orEmpty())
+                        ui.original.isEnabled = false
+                        ui.backing.isEnabled = false
                         ui.prepare.isVisible = false
-                        ui.currentLine.text = ""
-                        ui.status.text = ""
-                        ui.prev.isEnabled = player.hasPreviousMediaItem()
-                        ui.next.isEnabled = player.hasNextMediaItem()
-                        ui.play.isEnabled = current != null
+                        ui.retranscribe.isVisible = false
+                        ui.emptyLyrics.isVisible = true
+                        ui.currentLine.text = if (source == null) "Choose a local MP3 from a playlist" else ""
+                        ui.controls.prev.isEnabled = player.hasPreviousMediaItem()
+                        ui.controls.next.isEnabled = player.hasNextMediaItem()
+                        ui.controls.play.isEnabled = current != null
+                        folder = withContext(Dispatchers.IO) { source?.let { KaraokeLibrary.directory(app, it) } }
+                        if (current !== player.currentMediaItem) continue
                     }
-                    val playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+                    val playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED && player.playerError == null
                     if (playing != lastPlaying) {
                         lastPlaying = playing
-                        ui.play.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-                        ui.play.contentDescription = if (playing) "Pause" else "Play"
+                        ui.controls.play.bindPlayback(player)
                     }
-                    val duration = player.duration.coerceAtLeast(0)
-                    if (!ui.seek.isPressed) {
-                        ui.seek.max = duration.toInt()
-                        ui.seek.progress = player.currentPosition.toInt()
-                    }
-                    val ms = ui.seek.progress.toLong()
-                    val time = "${clock(ms)}   /   ${clock(duration)}"
-                    if (time != lastTime) {
-                        ui.clock.text = time
-                        lastTime = time
-                    }
-
-                    val folder = dir
-                    if (folder != null && revision != KaraokeLibrary.revision(folder) && folder.isDirectory) {
-                        revision = KaraokeLibrary.revision(folder)
-                        lastState = ""
-                        lines = withContext(Dispatchers.IO) {
-                            runCatching {
-                                val file = listOf(LYRICS_FILE, "lyrics-v2.json", "lyrics.json")
-                                    .map { File(folder, it) }.first { it.isFile }
-                                val json = file.readText()
-                                linesFor(Gson().fromJson(json, Array<Cue>::class.java).toList())
-                            }.getOrDefault(emptyList())
+                    val ms = ui.controls.tick(player)
+                    val dir = folder
+                    if (dir != null && current != null && source != null) {
+                        if (revision != KaraokeLibrary.revision(dir)) {
+                            revision = KaraokeLibrary.revision(dir)
+                            assets = withContext(Dispatchers.IO) { readAssets(dir) }
+                            if (current !== player.currentMediaItem) continue
+                            lyrics.submit(assets.lines)
+                            ui.emptyLyrics.isVisible = assets.lines.isEmpty()
+                            lastState = null
                         }
-                        if (current !== player.currentMediaItem) continue
-                        lyricsAdapter.submit(lines)
-                        ui.emptyLyrics.isVisible = lines.isEmpty()
-                        bindModes(ui, requireNotNull(current), folder)
-                        ui.retranscribe.isVisible = true
-                        ui.retranscribe.text = "Redo lyrics"
-                    }
-                    if (folder != null && lines != null) {
-                        val progress = KaraokeLibrary.status(folder)
-                        if (progress != lastProgress) {
-                            lastProgress = progress
-                            ui.retranscribe.isEnabled = progress == null || progress.startsWith("Failed") || progress == "Queued"
-                            ui.retranscribe.text = when {
-                                progress == null -> "Redo lyrics"
-                                progress == "Queued" -> "Update lyrics next"
-                                progress.startsWith("Failed") -> "$progress · Retry"
-                                else -> progress
-                            }
-                        }
-                    }
-                    val lyrics = lines
-                    if (lyrics.isNullOrEmpty()) {
-                        val state = when {
-                            folder == null -> "Choose a local MP3 from a playlist"
-                            lyrics != null -> "No lyrics detected"
-                            else -> KaraokeLibrary.status(folder) ?: "Prepare this song to sing"
-                        }
-                        if (lastState != state) {
+                        val progress = KaraokeLibrary.status(dir)
+                        val error = player.playerError != null
+                        val pending = player.playbackState == Player.STATE_BUFFERING
+                        if (!pending) switching = false
+                        val state = "$progress/$error/${player.playbackState}"
+                        if (lastState != state && assets != null) {
                             lastState = state
-                            ui.currentLine.text = state
-                            ui.prepare.isVisible = state.startsWith("Failed") || state == "Prepare this song to sing" || state == "Queued"
-                            ui.prepare.text = when {
-                                state.startsWith("Failed") -> "Retry"
-                                state == "Queued" -> "Prepare next"
-                                else -> "Prepare this song"
-                            }
-                            ui.status.text = if (lyrics == null && folder != null) "On-device AI · Original audio preserved" else ""
+                            render(ui, current, source, dir, assets, progress, pending, error)
                         }
-                    } else {
-                        lyricsAdapter.update(ms, player.isPlaying)
+                        lyrics.update(ms, player.isPlaying)
                     }
-                    delay(if (lyrics == null) 250 else 50)
+                    delay(if (player.isPlaying) 50 else 150)
                 }
             }
         }
     }
 
-    private fun bindModes(ui: FragmentKaraokeBinding, item: MediaItem, folder: File) {
-        ui.prepare.isVisible = false
-        val original = item.localConfiguration?.tag as File
+    private data class Assets(
+        val lines: List<List<Cue>>, val corrupt: Boolean, val backing: Boolean,
+        val voice: Boolean, val exists: Boolean
+    )
+
+    private fun readAssets(folder: File): Assets {
+        val file = listOf(LYRICS_FILE, "lyrics-v2.json", "lyrics.json")
+            .map { File(folder, it) }.firstOrNull { it.isFile }
+        val parsed = runCatching {
+            if (file == null) emptyList()
+            else linesFor(Gson().fromJson(file.readText(), Array<Cue>::class.java).toList())
+        }
         val backing = File(folder, "backing.mp3")
-        backingItem = item.takeIf { it.localConfiguration?.uri?.path == backing.path }
+        val usable = backing.length() > 0 && runCatching {
+            val reader = android.media.MediaMetadataRetriever()
+            try {
+                reader.setDataSource(backing.path)
+                (reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: 0) > 0
+            } finally {
+                reader.release()
+            }
+        }.getOrDefault(false)
+        return Assets(parsed.getOrDefault(emptyList()), parsed.isFailure, usable,
+            File(folder, "voice.mp3").length() > 0, folder.isDirectory)
+    }
+
+    private fun render(
+        ui: FragmentKaraokeBinding, item: MediaItem, source: File, dir: File,
+        assets: Assets, progress: String?, pending: Boolean, error: Boolean
+    ) {
+        val app = requireContext().applicationContext
+        val instrumental = File(dir, "backing.mp3")
+        val usingBacking = item.localConfiguration?.uri?.path == instrumental.path
+        if (error && usingBacking) failedBacking = dir.name
+        val available = assets.backing && failedBacking != dir.name
+        val busy = progress != null && !progress.startsWith("Failed")
+        val canPrepare = !available && !busy
+        val valid = !pending && !error && player.playbackState == Player.STATE_READY
+        // Buffering during a seek does not invalidate the already selected source.
+        backingItem = item.takeIf { usingBacking && !error && available && (valid || backingItem === item) }
         ui.micControls.isVisible = backingItem != null
         ui.liveMic.isEnabled = player.isPlaying
-        for ((button, file) in listOf(ui.original to original, ui.backing to backing)) {
-            button.isEnabled = file.isFile
-            val selected = item.localConfiguration?.uri?.path == file.path
+        ui.record.isEnabled = waitingToRecord || (!pending && !error)
+        ui.modeStatus.text = when {
+            error -> "Playback failed. Try original vocals or retry playback."
+            pending -> "Loading audio…"
+            progress != null -> progress
+            !available && assets.lines.isNotEmpty() -> "Instrumental unavailable"
+            else -> ""
+        }
+        ui.modeStatus.isVisible = ui.modeStatus.text.isNotEmpty()
+        ui.currentLine.text = when {
+            assets.corrupt -> "Could not read the lyrics"
+            !assets.exists -> "Prepare this song for karaoke"
+            else -> "No lyrics detected"
+        }
+        ui.status.text = if (assets.exists && !assets.voice) "Vocal track unavailable for recognition" else ""
+        ui.prepare.isVisible = canPrepare && assets.lines.isEmpty()
+        ui.prepare.text = if (progress != null) "Retry" else "Prepare this song"
+        fun prepare() {
+            if (item !== player.currentMediaItem || !canPrepare) return
+            failedBacking = null
+            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                KaraokeLibrary.enqueue(app, source, priority = true, repair = assets.exists)
+            }
+        }
+        ui.prepare.setOnClickListener { prepare() }
+        val repair = canPrepare && assets.lines.isNotEmpty()
+        ui.retranscribe.isVisible = repair || assets.voice
+        ui.retranscribe.isEnabled = !busy
+        ui.retranscribe.text = if (repair) "Prepare" else "Redo lyrics"
+        ui.retranscribe.setOnClickListener {
+            if (repair) prepare() else AlertDialog.Builder(requireContext())
+                .setTitle("Recognize vocals again")
+                .setItems(arrayOf("Automatic · Detect language", "Mandarin · Paraformer",
+                    "Mandarin · SenseVoice", "Cantonese · 粤语", "English")) { _, index ->
+                    if (item !== player.currentMediaItem) return@setItems
+                    val language = listOf("auto", "zh", "sense-zh", "yue", "en")[index]
+                    viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                        KaraokeLibrary.enqueue(app, source, priority = true, language = language)
+                    }
+                }.setNegativeButton("Cancel", null).show()
+        }
+        for ((button, file) in listOf(ui.original to source, ui.backing to instrumental)) {
+            val selected = valid && item.localConfiguration?.uri?.path == file.path &&
+                (file == source || available)
+            button.isEnabled = !pending && (file == source || available)
             button.isSelected = selected
-            button.backgroundTintList = ColorStateList.valueOf(if (selected) mint else slate)
-            button.imageTintList = ColorStateList.valueOf(if (selected) Color.BLACK else Color.WHITE)
+            button.backgroundTintList = ColorStateList.valueOf(requireContext()
+                .getColor(if (selected) R.color.mint else R.color.surface))
+            button.setTextColor(requireContext().getColor(when {
+                selected -> R.color.on_mint
+                button.isEnabled -> R.color.ink
+                else -> R.color.muted
+            }))
+            button.contentDescription = button.text.toString() + if (selected) ", selected" else ""
             button.setOnClickListener {
-                if (selected || item !== player.currentMediaItem || !file.isFile) return@setOnClickListener
+                if (selected || switching || item !== player.currentMediaItem) return@setOnClickListener
+                switching = true
+                ui.original.isEnabled = false
+                ui.backing.isEnabled = false
                 stopMic()
                 val index = player.currentMediaItemIndex
                 val queue = List(player.mediaItemCount) { i ->

@@ -37,7 +37,7 @@ internal fun timedWords(
 internal fun linesFor(cues: List<Cue>): List<List<Cue>> {
     val lines = mutableListOf<MutableList<Cue>>()
     var width = 0
-    for (cue in cues) {
+    for (cue in cues.filter { it.ms >= 0 && it.text.isNotBlank() }.sortedBy { it.ms }) {
         val size = cue.text.sumOf { if (it.code > 255) 2L else 1L }.toInt()
         val last = lines.lastOrNull()?.last()
         if (last == null || width + size > 24 || cue.ms - last.ms > 1100 ||
@@ -66,4 +66,16 @@ internal fun linesFor(cues: List<Cue>): List<List<Cue>> {
 internal fun List<Cue>.activeAt(ms: Long): Int {
     val index = indexOfLast { it.ms <= ms }
     return if (index >= 0 && ms - this[index].ms < 1800) index else -1
+}
+
+
+/** Upper bound includes all cues sharing the boundary, with no selection during the intro. */
+internal fun List<List<Cue>>.lineAt(ms: Long): Int {
+    var lo = 0
+    var hi = size
+    while (lo < hi) {
+        val mid = (lo + hi) ushr 1
+        if (this[mid].first().ms <= ms) lo = mid + 1 else hi = mid
+    }
+    return lo - 1
 }

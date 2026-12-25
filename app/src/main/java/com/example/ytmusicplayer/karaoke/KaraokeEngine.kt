@@ -77,7 +77,9 @@ internal class KaraokeEngine(private val context: Context) {
         check(cues.isNotEmpty()) { "No words detected. Previous lyrics kept." }
         val updated = File(work, LYRICS_FILE)
         updated.writeText(Gson().toJson(cues))
-        check(updated.renameTo(File(dir, LYRICS_FILE))) { "Cannot update lyrics" }
+        val previous = File(dir, LYRICS_FILE)
+        if (previous.isFile) previous.copyTo(File(dir, "$LYRICS_FILE.bak"), overwrite = true)
+        check(updated.renameTo(previous)) { "Cannot update lyrics" }
     }
 
     private fun transcribe(file: File, language: String, status: (String) -> Unit): List<Cue> {
