@@ -6,7 +6,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
-import android.widget.ImageButton
+import androidx.media3.common.MediaItem
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.ytmusicplayer.karaoke.Cue
@@ -28,9 +28,12 @@ class KaraokeLayoutTest {
         )
         try {
             instrumentation.runOnMainSync {
+                val sample = java.io.File(activity.cacheDir, "layout-test.wav")
+                PlaylistPlayerManager.getPlayer()!!.setMediaItem(MediaItem.Builder()
+                    .setUri(android.net.Uri.fromFile(sample)).setTag(sample).build())
                 activity.findNavController(R.id.nav_host_fragment_activity_main).navigate(
                     R.id.playlistDetailFragment,
-                    bundleOf("playlistId" to -1, "playlistName" to "Test playlist")
+                    bundleOf("playlistId" to (PlaylistPlayerManager.currentPlaylistId ?: -1), "session" to true, "playlistName" to "Test playlist")
                 )
             }
             instrumentation.waitForIdleSync()
@@ -56,13 +59,14 @@ class KaraokeLayoutTest {
             instrumentation.runOnMainSync {
                 assertTrue(activity.findNavController(R.id.nav_host_fragment_activity_main)
                     .currentDestination?.id == R.id.karaokeFragment)
-                val controls = listOf(R.id.original, R.id.prev, R.id.play, R.id.next, R.id.backing)
-                    .map { activity.findViewById<View>(it) }
+                val controls = listOf(R.id.prev, R.id.play, R.id.next).map { activity.findViewById<View>(it) }
                 assertTrue(controls.zipWithNext().all { (a, b) -> a.right <= b.left })
-                assertTrue((controls.first() as ImageButton).drawable != null)
-                assertTrue((controls.last() as ImageButton).drawable != null)
-                assertTrue(controls.first().contentDescription == "Original")
-                assertTrue(controls.last().contentDescription == "Instrumental")
+                val original = activity.findViewById<TextView>(R.id.original)
+                val backing = activity.findViewById<TextView>(R.id.backing)
+                assertTrue(original.right <= backing.left)
+                assertTrue(original.text == "Original vocals" && backing.text == "Instrumental")
+                assertTrue(!backing.isEnabled)
+                assertTrue(!activity.findViewById<View>(R.id.nav_view).isShown)
                 assertTrue(activity.findViewById<View>(R.id.micControls).visibility == View.GONE)
                 activity.findViewById<View>(R.id.micControls).visibility = View.VISIBLE
                 activity.findViewById<View>(R.id.emptyLyrics).visibility = View.GONE
@@ -79,13 +83,14 @@ class KaraokeLayoutTest {
             instrumentation.runOnMainSync {
                 val list = activity.findViewById<RecyclerView>(R.id.lyrics)
                 val layout = list.layoutManager as LinearLayoutManager
-                val first = layout.findFirstCompletelyVisibleItemPosition()
-                val last = layout.findLastCompletelyVisibleItemPosition()
-                val rows = (0 until list.childCount).map { list.getChildAt(it).let { v -> "${v.top}-${v.bottom}" } }
-                assertTrue("Visible lines $first to $last, height ${list.height}, $rows", last - first >= 4 && 9 in first..last)
+                // clipToPadding=false includes the rows above and below the focus band.
+                val rows = (0 until list.childCount).map { list.getChildAt(it) }
+                    .filter { it.top >= 0 && it.bottom <= list.height }
+                    .map { list.getChildAdapterPosition(it) }
+                assertTrue("Visible lines $rows", rows.size >= 3 && 9 in rows)
                 assertTrue(list.canScrollVertically(1) && list.canScrollVertically(-1))
                 list.scrollBy(0, list.height)
-                assertTrue(layout.findFirstVisibleItemPosition() > first)
+                assertTrue(layout.findFirstVisibleItemPosition() > rows.first())
             }
         } finally {
             instrumentation.runOnMainSync { activity.finish() }

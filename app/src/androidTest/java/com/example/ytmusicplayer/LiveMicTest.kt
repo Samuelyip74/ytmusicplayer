@@ -31,6 +31,7 @@ class LiveMicTest {
         val audio = app.getSystemService(AudioManager::class.java)
         val activity = test.startActivitySync(Intent(app, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val initialCount = SingingTake.files(app).size
         val sample = File.createTempFile("sing-test", ".wav", app.cacheDir)
         test.context.assets.open("zh.wav").use { input -> sample.outputStream().use { input.copyTo(it) } }
         val folder = KaraokeLibrary.directory(app, sample)
@@ -124,11 +125,12 @@ class LiveMicTest {
                 val sing = nav?.childFragmentManager?.primaryNavigationFragment
                 val browser = sing?.childFragmentManager?.findFragmentByTag("recordings") as? DialogFragment
                 dialog = browser?.dialog as? AlertDialog
-                dialog?.listView?.count == 4
+                dialog?.listView?.count == initialCount + 4
             }
             test.runOnMainSync {
                 val list = dialog!!.listView
-                list.performItemClick(list.getChildAt(0), 0, 0)
+                val index = (0 until list.count).first { list.getItemAtPosition(it).toString().contains(sample.name) }
+                list.performItemClick(list.getChildAt(index), index, index.toLong())
             }
             test.waitForIdleSync()
             fun tap(label: String) {

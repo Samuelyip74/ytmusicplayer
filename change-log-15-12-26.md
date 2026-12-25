@@ -82,3 +82,11 @@
 ## 24 December 2026 — Git sync
 
 - Excluded generated release files and local signing keys from version control. Kept local copies of the APK and store file.
+
+
+## 25 December 2026 — Android music and karaoke redesign
+
+- Added a charcoal and mint Views theme, Search, Settings, persistent playback strip, filtered playlist cards/list, counts, menus and confirmed removal that retains local files.
+- Updated the player, shared transport and playlist ordering with Media3 session controls, local artwork fallback, seek previews and current-track metadata. Kept the package, signing setup, Room v5 schema and media paths. Removed destructive database fallback and automatic removal of orphaned karaoke folders.
+- Added immersive portrait and landscape lyrics, source validation and switching, preparation status, display preferences, recording status and storage checks. Retained recognition, Live mic, WAV/MP3 saving and recording management.
+- Verified the debug APK signature, matching permissions, 21 unit tests, 7 emulator tests including offline playback and karaoke, lint with 0 errors and 156 warnings, and the isolated API 26 upgrade fixture with 512 ordered rows, 8 file hashes and the preparation preference unchanged. See REDESIGN.md for emulator tests, screenshots and remaining release checks.
