@@ -18,8 +18,9 @@ class StageLayout(context: Context, attrs: AttributeSet) : LinearLayout(context,
         panel.width = if (wide) (width * .46f).toInt() else LayoutParams.MATCH_PARENT
         panel.height = if (wide) LayoutParams.MATCH_PARENT else LayoutParams.WRAP_CONTENT
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        if (!wide && getChildAt(0).measuredHeight < height / 3) {
-            panel.height = height * 2 / 3
+        val minimum = if (resources.configuration.fontScale > 1.35f) height / 2 else height / 3
+        if (!wide && getChildAt(0).measuredHeight < minimum) {
+            panel.height = height - minimum
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
     }

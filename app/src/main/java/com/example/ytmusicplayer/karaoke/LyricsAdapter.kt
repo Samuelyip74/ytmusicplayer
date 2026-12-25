@@ -96,7 +96,12 @@ internal class LyricsAdapter(
         val resume = browsing && playing && list.scrollState == RecyclerView.SCROLL_STATE_IDLE &&
             SystemClock.uptimeMillis() >= followAfter
         if (resume) browsing = false
-        if (!browsing && (line != previous || resume)) center(previous >= 0)
+        if (!browsing && (line != previous || resume)) {
+            // The active type size can change wrapping. Center after remeasuring the new row.
+            list.postOnAnimation {
+                if (!browsing && line == current) center(previous >= 0)
+            }
+        }
     }
 
     private fun center(animate: Boolean) {
@@ -107,7 +112,9 @@ internal class LyricsAdapter(
         }
         val row = layout.findViewByPosition(current)
         val target = ((list.height - (row?.height ?: rowHeight)) / 2).coerceAtLeast(0)
-        if (animate && android.animation.ValueAnimator.areAnimatorsEnabled() && row != null) list.smoothScrollBy(0, row.top - target)
+        if (animate && android.animation.ValueAnimator.areAnimatorsEnabled() && row != null) {
+            list.smoothScrollBy(0, row.top - target)
+        }
         else layout.scrollToPositionWithOffset(current, target - list.paddingTop)
     }
 

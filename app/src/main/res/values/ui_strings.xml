@@ -1,0 +1,36 @@
+<resources>
+    <string name="ui_back_to_current_lyric">Back to current lyric</string>
+    <string name="ui_back_to_player">Back to player</string>
+    <string name="ui_collapse_player">Collapse player</string>
+    <string name="ui_find_a_playlist">Find a playlist</string>
+    <string name="ui_instrumental">Instrumental</string>
+    <string name="ui_karaoke">Karaoke</string>
+    <string name="ui_karaoke_preparation">Karaoke preparation</string>
+    <string name="ui_keep_screen_awake_in_karaoke">Keep screen awake in Karaoke</string>
+    <string name="ui_list">List</string>
+    <string name="ui_lyric_size">Lyric size</string>
+    <string name="ui_lyrics">Lyrics</string>
+    <string name="ui_more_actions">More actions</string>
+    <string name="ui_new">＋ New</string>
+    <string name="ui_next">Next</string>
+    <string name="ui_now_playing">Now playing</string>
+    <string name="ui_original_vocals">Original vocals</string>
+    <string name="ui_play">Play</string>
+    <string name="ui_playback_position">Playback position</string>
+    <string name="ui_playlist">Playlist</string>
+    <string name="ui_playlist_options">Playlist options</string>
+    <string name="ui_playlists">Playlists</string>
+    <string name="ui_prepare_library_and_new_downloads">Prepare library and new downloads</string>
+    <string name="ui_prepare_this_song">Prepare this song</string>
+    <string name="ui_previous">Previous</string>
+    <string name="ui_record">● Record</string>
+    <string name="ui_recordings">Recordings</string>
+    <string name="ui_redo_lyrics">Redo lyrics</string>
+    <string name="ui_search">Search</string>
+    <string name="ui_search_for_a_song_or_paste_a_video_link">Search for a song or paste a video link.</string>
+    <string name="ui_search_youtube_or_paste_link">Search YouTube or paste link</string>
+    <string name="ui_searching">Searching...</string>
+    <string name="ui_settings">Settings</string>
+    <string name="ui_sing">Sing</string>
+    <string name="ui_song_options">Song options</string>
+</resources>

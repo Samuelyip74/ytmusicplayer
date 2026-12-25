@@ -1,26 +1,76 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
-        android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingTop="8dp">
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="8dp">
     <LinearLayout
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical">
         <TextView
-        android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="28sp" android:textColor="@color/ink" android:textStyle="bold"
-        android:text="Playlists" android:layout_weight="1"/>
-        <com.google.android.material.button.MaterialButton android:id="@+id/create"
-        android:layout_width="wrap_content" android:layout_height="wrap_content" style="@style/MainAction"
-        android:text="＋ New"/>
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:id="@+id/heading"
+            android:textSize="28sp"
+            android:textColor="@color/ink"
+            android:textStyle="bold"
+            android:text="@string/ui_playlists"
+            android:layout_weight="1" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/create"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            style="@style/MainAction"
+            android:text="@string/ui_new" />
     </LinearLayout>
-    <androidx.appcompat.widget.SearchView android:id="@+id/filter"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/surface" android:minHeight="48dp" app:queryBackground="@null" app:queryHint="Find a playlist" app:iconifiedByDefault="false"/>
+    <androidx.appcompat.widget.SearchView
+        android:id="@+id/filter"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/surface"
+        android:minHeight="48dp"
+        app:queryBackground="@null"
+        app:queryHint="@string/ui_find_a_playlist"
+        app:iconifiedByDefault="false" />
     <LinearLayout
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-        <TextView android:id="@+id/count"
-        android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="@color/ink" android:textStyle="bold" android:layout_weight="1"/>
-        <com.google.android.material.button.MaterialButton android:id="@+id/toggle"
-        android:layout_width="wrap_content" android:layout_height="wrap_content" style="@style/SoftAction"
-        android:text="List" app:icon="@drawable/ic_rows" app:iconTint="@color/secondary"/>
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical">
+        <TextView
+            android:id="@+id/count"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:textSize="16sp"
+            android:textColor="@color/ink"
+            android:textStyle="bold"
+            android:layout_weight="1" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/toggle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            style="@style/SoftAction"
+            android:text="@string/ui_list"
+            app:icon="@drawable/ic_rows"
+            app:iconTint="@color/secondary" />
     </LinearLayout>
-    <TextView android:id="@+id/empty"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/secondary" android:visibility="gone" android:gravity="center" android:padding="16dp"/>
-    <androidx.recyclerview.widget.RecyclerView android:id="@+id/playlistRecyclerView"
-        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false"/>
+    <TextView
+        android:id="@+id/empty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="14sp"
+        android:textColor="@color/secondary"
+        android:visibility="gone"
+        android:gravity="center"
+        android:padding="16dp" />
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/playlistRecyclerView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false" />
 </LinearLayout>

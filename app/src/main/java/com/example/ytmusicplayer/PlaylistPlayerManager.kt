@@ -82,6 +82,7 @@ object PlaylistPlayerManager {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             updateMediaSessionPlaybackState(isPlaying)
+            appContext?.let(::updateNotification)
             updatePositionTracking()
             persistCurrentPlaybackState()
         }

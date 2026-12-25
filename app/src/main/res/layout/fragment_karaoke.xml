@@ -1,97 +1,258 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
-        android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/karaoke_background" android:paddingHorizontal="16dp">
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/karaoke_background"
+    android:paddingHorizontal="16dp">
     <LinearLayout
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-        <ImageButton android:id="@+id/back"
-        android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_collapse" android:contentDescription="Back to player" android:background="?attr/selectableItemBackgroundBorderless" app:tint="@color/ink"/>
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical">
+        <ImageButton
+            android:id="@+id/back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:src="@drawable/ic_collapse"
+            android:contentDescription="@string/ui_back_to_player"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            app:tint="@color/ink" />
         <TextView
-        android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="17sp" android:textColor="@color/ink" android:textStyle="bold"
-        android:text="Karaoke" android:layout_weight="1" android:gravity="center"/>
-        <ImageButton android:id="@+id/size"
-        android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_settings" android:contentDescription="Lyric size" android:background="?attr/selectableItemBackgroundBorderless" app:tint="@color/ink"/>
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:textSize="17sp"
+            android:textColor="@color/ink"
+            android:textStyle="bold"
+            android:id="@+id/stageTitle"
+            android:text="@string/ui_karaoke"
+            android:layout_weight="1"
+            android:gravity="center" />
+        <ImageButton
+            android:id="@+id/size"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:src="@drawable/ic_settings"
+            android:contentDescription="@string/ui_lyric_size"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            app:tint="@color/ink" />
     </LinearLayout>
     <com.example.ytmusicplayer.karaoke.StageLayout
-        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
         <LinearLayout
-        android:layout_width="match_parent" android:layout_height="0dp" android:orientation="vertical" android:layout_weight="1">
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:orientation="vertical"
+            android:layout_weight="1">
             <LinearLayout
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="4dp">
-                <ImageView android:id="@+id/artwork"
-        android:layout_width="48dp" android:layout_height="48dp" android:scaleType="centerCrop" android:importantForAccessibility="no"/>
+                android:id="@+id/song"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:paddingVertical="4dp">
+                <ImageView
+                    android:id="@+id/artwork"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:scaleType="centerCrop"
+                    android:importantForAccessibility="no" />
                 <LinearLayout
-        android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1" android:paddingStart="10dp">
-                    <TextView android:id="@+id/title"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="@color/ink" android:textStyle="bold" android:maxLines="2" android:ellipsize="end"/>
-                    <TextView android:id="@+id/artist"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/secondary"/>
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_weight="1"
+                    android:paddingStart="10dp">
+                    <TextView
+                        android:id="@+id/title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textSize="16sp"
+                        android:textColor="@color/ink"
+                        android:textStyle="bold"
+                        android:maxLines="2"
+                        android:ellipsize="end" />
+                    <TextView
+                        android:id="@+id/artist"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textSize="13sp"
+                        android:textColor="@color/secondary" />
                 </LinearLayout>
             </LinearLayout>
             <FrameLayout
-        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-                <androidx.recyclerview.widget.RecyclerView android:id="@+id/lyrics"
-        android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false"/>
-                <ScrollView android:id="@+id/emptyLyrics"
-        android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/lyrics"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false" />
+                <ScrollView
+                    android:id="@+id/emptyLyrics"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:fillViewport="true">
                     <LinearLayout
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center">
-                        <TextView android:id="@+id/currentLine"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="18sp" android:textColor="@color/ink" android:textStyle="bold" android:gravity="center"/>
-                        <com.google.android.material.button.MaterialButton android:id="@+id/prepare"
-        android:layout_width="wrap_content" android:layout_height="wrap_content" style="@style/MainAction"
-        android:text="Prepare this song" android:visibility="gone"/>
-                        <TextView android:id="@+id/status"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/secondary" android:gravity="center"/>
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:gravity="center">
+                        <TextView
+                            android:id="@+id/currentLine"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textSize="18sp"
+                            android:textColor="@color/ink"
+                            android:textStyle="bold"
+                            android:gravity="center" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/prepare"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            style="@style/MainAction"
+                            android:text="@string/ui_prepare_this_song"
+                            android:visibility="gone" />
+                        <TextView
+                            android:id="@+id/status"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textSize="14sp"
+                            android:textColor="@color/secondary"
+                            android:gravity="center" />
                     </LinearLayout>
                 </ScrollView>
             </FrameLayout>
-            <com.google.android.material.button.MaterialButton android:id="@+id/follow"
-        android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/SoftAction"
-        android:text="Back to current lyric" android:visibility="gone"/>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/follow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                style="@style/SoftAction"
+                android:text="@string/ui_back_to_current_lyric"
+                android:visibility="gone" />
         </LinearLayout>
         <ScrollView
-        android:layout_width="match_parent" android:layout_height="wrap_content">
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
             <LinearLayout
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                <TextView android:id="@+id/modeStatus"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/secondary" android:visibility="gone" android:gravity="center" android:accessibilityLiveRegion="polite"/>
-                <include android:id="@+id/controls" layout="@layout/transport"/>
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <TextView
+                    android:id="@+id/modeStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="14sp"
+                    android:textColor="@color/secondary"
+                    android:visibility="gone"
+                    android:gravity="center"
+                    android:accessibilityLiveRegion="polite" />
+                <include
+                    android:id="@+id/controls"
+                    layout="@layout/transport" />
                 <LinearLayout
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:background="@drawable/surface" android:paddingHorizontal="4dp">
-                    <com.google.android.material.button.MaterialButton android:id="@+id/original"
-        android:layout_width="0dp" android:layout_height="wrap_content" style="@style/SoftAction"
-        android:text="Original vocals" android:layout_weight="1"/>
-                    <com.google.android.material.button.MaterialButton android:id="@+id/backing"
-        android:layout_width="0dp" android:layout_height="wrap_content" style="@style/SoftAction"
-        android:text="Instrumental" android:layout_weight="1"/>
+                    android:id="@+id/modes"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/surface"
+                    android:paddingHorizontal="4dp">
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/original"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        style="@style/SoftAction"
+                        android:text="@string/ui_original_vocals"
+                        android:layout_weight="1" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/backing"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        style="@style/SoftAction"
+                        android:text="@string/ui_instrumental"
+                        android:layout_weight="1" />
                 </LinearLayout>
-                <LinearLayout android:id="@+id/micControls"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:visibility="gone">
-                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/liveMic"
-        android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:saveEnabled="false"
-        android:text="@string/live_mic" android:textColor="#FFFFFF"/>
-                    <SeekBar android:id="@+id/micLevel"
-        android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:contentDescription="@string/mic_level" android:max="100" android:progress="60" android:enabled="false" android:progressTint="@color/mint" android:thumbTint="@color/mint"/>
+                <LinearLayout
+                    android:id="@+id/micControls"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:visibility="gone">
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/liveMic"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:saveEnabled="false"
+                        android:text="@string/live_mic"
+                        android:textColor="#FFFFFF" />
+                    <SeekBar
+                        android:id="@+id/micLevel"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:contentDescription="@string/mic_level"
+                        android:max="100"
+                        android:progress="60"
+                        android:enabled="false"
+                        android:progressTint="@color/mint"
+                        android:thumbTint="@color/mint" />
                 </LinearLayout>
-                <LinearLayout android:id="@+id/inputRow"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:visibility="gone">
-                    <TextView android:id="@+id/inputLabel"
-        android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:textSize="12sp" android:textColor="#FFFFFF"/>
-                    <ProgressBar android:id="@+id/inputMeter" style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:progressTint="@color/mint" android:progressBackgroundTint="#30444F"/>
+                <LinearLayout
+                    android:id="@+id/inputRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:visibility="gone">
+                    <TextView
+                        android:id="@+id/inputLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
+                        android:textSize="12sp"
+                        android:textColor="#FFFFFF" />
+                    <ProgressBar
+                        android:id="@+id/inputMeter"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="0dp"
+                        android:layout_height="12dp"
+                        android:layout_weight="1"
+                        android:progressTint="@color/mint"
+                        android:progressBackgroundTint="#30444F" />
                 </LinearLayout>
                 <View
-        android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/outline"/>
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/outline" />
                 <LinearLayout
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-                    <com.google.android.material.button.MaterialButton android:id="@+id/retranscribe"
-        android:layout_width="0dp" android:layout_height="wrap_content" style="@style/SoftAction"
-        android:text="Redo lyrics" android:layout_weight="1"/>
-                    <com.google.android.material.button.MaterialButton android:id="@+id/record"
-        android:layout_width="0dp" android:layout_height="wrap_content" style="@style/SoftAction"
-        android:text="● Record" android:layout_weight="1" android:textColor="@color/danger"/>
-                    <com.google.android.material.button.MaterialButton android:id="@+id/recordings"
-        android:layout_width="0dp" android:layout_height="wrap_content" style="@style/SoftAction"
-        android:text="Recordings" android:layout_weight="1"/>
+                    android:id="@+id/actions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical">
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/retranscribe"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        style="@style/SoftAction"
+                        android:text="@string/ui_redo_lyrics"
+                        android:layout_weight="1" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/record"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        style="@style/SoftAction"
+                        android:text="@string/ui_record"
+                        android:layout_weight="1"
+                        android:textColor="@color/danger" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/recordings"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        style="@style/SoftAction"
+                        android:text="@string/ui_recordings"
+                        android:layout_weight="1" />
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>

@@ -1,53 +1,43 @@
 package com.example.ytmusicplayer.ui.playlist
 
-import android.annotation.SuppressLint
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import com.example.ytmusicplayer.databinding.FragmentPlaylistDetailBinding
-import com.example.ytmusicplayer.ui.*
-import kotlinx.coroutines.*
 import android.content.ClipData
-import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
-import android.util.Log
 import android.view.*
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
-import androidx.media3.ui.PlayerView
 import androidx.core.view.isVisible
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.Player
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.findNavController
-import androidx.navigation.navOptions
 import androidx.recyclerview.widget.*
-import com.bumptech.glide.Glide
 import com.example.ytmusicplayer.PlaylistPlayerManager
 import com.example.ytmusicplayer.R
 import com.example.ytmusicplayer.SongInfo
 import com.example.ytmusicplayer.correctSong
-import com.example.ytmusicplayer.songInfo
 import com.example.ytmusicplayer.database.PlaylistDatabase
 import com.example.ytmusicplayer.database.model.PlaylistItem
-import com.example.ytmusicplayer.notifications.showMediaNotification
+import com.example.ytmusicplayer.databinding.FragmentPlaylistDetailBinding
 import com.example.ytmusicplayer.services.YouTubeDownloadService
-import com.example.ytmusicplayer.ui.search.SearchSessionStore
+import com.example.ytmusicplayer.songInfo
+import com.example.ytmusicplayer.ui.*
 import com.example.ytmusicplayer.ui.playlistdetail.PlaylistItemAdapter
-import com.google.android.material.snackbar.BaseTransientBottomBar
-import com.google.android.material.snackbar.Snackbar
-
-import kotlinx.coroutines.launch
+import com.example.ytmusicplayer.ui.search.SearchSessionStore
 import java.io.File
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 class PlaylistDetailFragment : Fragment() {
 
@@ -84,6 +74,16 @@ class PlaylistDetailFragment : Fragment() {
         recyclerView = ui.playlistItemRecyclerView
         ui.back.setOnClickListener { findNavController().navigateUp() }
         ui.playlistTitle.text = playlistName
+        ui.playlistTitle.maxLines = 2
+        ui.playlistTitle.ellipsize = android.text.TextUtils.TruncateAt.END
+        ui.playlistTitle.setOnClickListener {
+            AlertDialog.Builder(requireContext()).setMessage(playlistName).setPositiveButton("Close", null).show()
+        }
+        if (resources.configuration.fontScale > 1.35f) {
+            ui.currentTrackImage.layoutParams.height = (104 * resources.displayMetrics.density).toInt()
+        }
+        ui.currentTrackTitle.minimumHeight = (48 * resources.displayMetrics.density).toInt()
+        ui.currentTrackTitle.gravity = Gravity.CENTER_VERTICAL
         ui.currentTrackTitle.setOnClickListener { getCurrentPlaylistItem()?.let(::editSong) }
         ui.more.setOnClickListener {
             val item = getCurrentPlaylistItem() ?: return@setOnClickListener
@@ -375,6 +375,7 @@ class PlaylistDetailFragment : Fragment() {
     private fun updateCurrentTrackInfo() {
         val item = player.currentMediaItem?.takeIf { (PlaylistPlayerManager.currentPlaylistId ?: -1) == playlistId }
         val meta = item?.mediaMetadata
+        ui.nowPlaying.isVisible = item != null
         ui.currentTrackTitle.text = meta?.title ?: "Select a song"
         ui.artist.text = meta?.artist
         ui.currentTrackImage.isVisible = item != null
@@ -394,18 +395,28 @@ class PlaylistDetailFragment : Fragment() {
         val itemTouchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
             ItemTouchHelper.UP or ItemTouchHelper.DOWN, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT
         ) {
+            private var reordered = false
+
+            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, viewHolder)
+                if (reordered && view != null) persistItemOrder()
+                reordered = false
+            }
+
             override fun onMove(rv: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
-                val from = vh.adapterPosition
-                val to = target.adapterPosition
+                val from = vh.bindingAdapterPosition
+                val to = target.bindingAdapterPosition
+                if (from !in items.indices || to !in items.indices) return false
                 val moved = items.removeAt(from)
                 items.add(to, moved)
                 playlistItemAdapter.notifyItemMoved(from, to)
-                persistItemOrder()
+                reordered = true
                 return true
             }
 
             override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {
-                val position = vh.adapterPosition
+                val position = vh.bindingAdapterPosition
+                if (position !in items.indices) return
                 val item = items[position]
                 when (direction) {
                     ItemTouchHelper.LEFT -> handleDeleteSwipe(item, position)
@@ -563,6 +574,25 @@ class PlaylistDetailFragment : Fragment() {
         return item.downloadedFilePath?.let { currentPath.endsWith(File(it).name) } == true
     }
 
+    private fun syncQueue() {
+        if (PlaylistPlayerManager.currentPlaylistId != playlistId) return
+        // Keep the loaded sources (including any switched backing) and move by stable Room IDs.
+        val ids = items.map { it.id.toString() }
+        val members = ids.toHashSet()
+        for (i in player.mediaItemCount - 1 downTo 0) {
+            if (player.getMediaItemAt(i).mediaId !in members) player.removeMediaItem(i)
+        }
+        val loaded = MutableList(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
+        val playable = loaded.toHashSet()
+        ids.filter { it in playable }.forEachIndexed { target, id ->
+            val from = loaded.indexOf(id)
+            if (from != target) {
+                loaded.add(target, loaded.removeAt(from))
+                player.moveMediaItem(from, target)
+            }
+        }
+    }
+
     private fun persistItemOrder() {
         viewLifecycleOwner.lifecycleScope.launch {
             val dao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
@@ -571,11 +601,11 @@ class PlaylistDetailFragment : Fragment() {
     }
 
     private suspend fun persistVisiblePlaylistOrder(dao: com.example.ytmusicplayer.database.dao.PlaylistDao) {
+        syncQueue()
         ui.queueLabel.text = "Playlist  ·  ${items.size}"
-        items.toList().forEachIndexed { index, item ->
-            item.position = index
-            dao.updatePosition(item.id, index)
-        }
+        val order = items.toList()
+        order.forEachIndexed { index, item -> item.position = index }
+        dao.saveItemOrder(order.map { it.id })
     }
 
 }

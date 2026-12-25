@@ -36,7 +36,7 @@ class PlaylistAdapter(
             ((if (listMode) 56 else 88) * dp).toInt()).apply {
             marginEnd = if (listMode) (12 * dp).toInt() else 0
         }
-        cover.cover(covers[item.id], item.name, category = true)
+        cover.cover(covers[item.id], item.id.toString(), category = true)
         playlistName.text = item.name
         val n = counts[item.id] ?: 0
         songs.text = if (n == 1) "1 song" else "$n songs"

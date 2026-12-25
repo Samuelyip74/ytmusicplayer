@@ -32,15 +32,17 @@ private fun clock(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 fun TransportBinding.connect(player: Player, follow: () -> Unit = {}) {
     play.setOnClickListener { player.togglePlayback() }
     seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-        override fun onStartTrackingTouch(bar: SeekBar) = Unit
+        private var dragging = false
+        override fun onStartTrackingTouch(bar: SeekBar) { dragging = true }
         override fun onStopTrackingTouch(bar: SeekBar) {
+            dragging = false
             if (bar.isEnabled) player.seekTo(bar.progress.toLong())
             follow()
         }
         override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
             if (!user) return
             clock.text = "${clock(value.toLong())}   /   ${clock(player.duration)}"
-            if (!bar.isPressed && bar.isEnabled) {
+            if (!dragging && bar.isEnabled) {
                 player.seekTo(value.toLong())
                 follow()
             }

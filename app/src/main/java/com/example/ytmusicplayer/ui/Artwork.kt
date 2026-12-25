@@ -15,13 +15,13 @@ fun ImageView.cover(model: Any?, key: String, category: Boolean = false, online:
         cornerRadius = resources.displayMetrics.density * 10
         setColor(Color.TRANSPARENT)
     }
-    Glide.with(this).load(model).onlyRetrieveFromCache(remote && !online)
+    Glide.with(this).load(if (remote) model.toString() else model).onlyRetrieveFromCache(remote && !online)
         .centerCrop().placeholder(fallback).error(fallback).into(this)
 }
 
 private class RecordCover(key: String, private val category: Boolean) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val hue = floatArrayOf(265f, 24f, 338f, 171f, 207f, 237f, 38f, 89f)[abs(key.hashCode() % 8)]
+    private val hue = floatArrayOf(265f, 24f, 338f, 171f, 207f, 237f, 38f, 89f)[abs((key.toIntOrNull() ?: key.hashCode()) % 8)]
     private fun shade(value: Float) = Color.HSVToColor(floatArrayOf(hue, .48f, value))
 
     override fun draw(canvas: Canvas) {

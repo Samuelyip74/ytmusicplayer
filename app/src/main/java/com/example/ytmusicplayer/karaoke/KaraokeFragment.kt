@@ -3,7 +3,6 @@ package com.example.ytmusicplayer.karaoke
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.widget.SeekBar
@@ -19,17 +18,17 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withResumed
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import com.example.ytmusicplayer.ui.*
 import androidx.navigation.fragment.findNavController
 import com.example.ytmusicplayer.PlaylistPlayerManager
 import com.example.ytmusicplayer.R
 import com.example.ytmusicplayer.databinding.FragmentKaraokeBinding
+import com.example.ytmusicplayer.ui.*
 import com.google.gson.Gson
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
     private var starting = false
@@ -118,7 +117,10 @@ class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
         val app = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
             val free = withContext(Dispatchers.IO) { app.noBackupFilesDir.usableSpace }
-            if (item !== backingItem || item !== player.currentMediaItem || !isResumed || !starting) return@launch
+            if (item !== backingItem || item !== player.currentMediaItem || !isResumed || !starting) {
+                starting = false
+                return@launch
+            }
             starting = false
             if (free < 8_000_000L) {
                 stopRecording()
@@ -149,6 +151,12 @@ class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
         val take = mic.take
         mic.take = null
         micUi?.record?.text = "● Record"
+        micUi?.stageTitle?.apply {
+            text = "Karaoke"
+            setTextColor(context.getColor(R.color.ink))
+            setOnClickListener(null)
+            isClickable = false
+        }
         if (!mic.monitoring) mic.stop()
         take?.finish()
     }
@@ -176,6 +184,16 @@ class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val ui = FragmentKaraokeBinding.bind(view)
         micUi = ui
+        if (resources.configuration.fontScale > 1.35f) {
+            for (row in listOf(ui.modes, ui.actions)) {
+                row.orientation = android.widget.LinearLayout.VERTICAL
+                for (index in 0 until row.childCount) {
+                    row.getChildAt(index).layoutParams = android.widget.LinearLayout.LayoutParams(-1, -2)
+                }
+            }
+            ui.artist.isVisible = false
+            ui.title.maxLines = 1
+        }
         PlaylistPlayerManager.addListener(playbackListener)
         ui.record.setOnClickListener {
             when {
@@ -237,7 +255,14 @@ class KaraokeFragment : Fragment(R.layout.fragment_karaoke) {
                     }
                     mic.take?.let {
                         val elapsed = if (it.durationMs == 0L) "Starting…" else "● Stop ${clock(it.durationMs)}"
-                        if (ui.record.text.toString() != elapsed) ui.record.text = elapsed
+                        if (ui.record.text.toString() != elapsed) {
+                            ui.record.text = elapsed
+                            ui.stageTitle.apply {
+                                text = elapsed
+                                setTextColor(context.getColor(R.color.danger))
+                                setOnClickListener { stopRecording() }
+                            }
+                        }
                     }
                     val current = player.currentMediaItem
                     val source = current?.localConfiguration?.tag as? File

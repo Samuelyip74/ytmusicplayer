@@ -6,11 +6,20 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Transaction
 import com.example.ytmusicplayer.database.model.Playlist
 import com.example.ytmusicplayer.database.model.PlaylistItem
 
+data class PlaylistSummary(val playlistId: Int, val songs: Int, val thumbnail: String?)
+
 @Dao
 interface PlaylistDao {
+    @Query("""
+        SELECT playlistId, COUNT(*) AS songs, MIN(NULLIF(thumbnailUrl, '')) AS thumbnail
+        FROM playlist_items GROUP BY playlistId
+    """)
+    suspend fun playlistSummaries(): List<PlaylistSummary>
+
 
     @Query("SELECT * FROM playlists")
     suspend fun getAllPlaylists(): List<Playlist>
@@ -27,6 +36,11 @@ interface PlaylistDao {
 
     @Query("UPDATE playlist_items SET position = :position WHERE id = :id")
     suspend fun updatePosition(id: Int, position: Int)
+
+    @Transaction
+    suspend fun saveItemOrder(ids: List<Int>) {
+        ids.forEachIndexed { position, id -> updatePosition(id, position) }
+    }
 
     @Query("SELECT * FROM playlist_items WHERE playlistId = :playlistId AND videoId = :videoId LIMIT 1")
     suspend fun getPlaylistItem(playlistId: Int, videoId: String): PlaylistItem?

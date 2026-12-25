@@ -39,10 +39,9 @@ class PlaylistFragment : Fragment(R.layout.fragment_playlist) {
         }
         fun load(focus: Int? = null) = scope.launch {
             val playlists = dao.getAllPlaylists().sortedBy { it.position }
-            val tracks = dao.getAllPlaylistItems()
-            adapter.counts = tracks.groupingBy { it.playlistId }.eachCount()
-            adapter.covers = tracks.filter { it.thumbnailUrl.isNotBlank() }.groupBy { it.playlistId }
-                .mapValues { it.value.minBy { track -> track.position }.thumbnailUrl }
+            val summaries = dao.playlistSummaries()
+            adapter.counts = summaries.associate { it.playlistId to it.songs }
+            adapter.covers = summaries.associate { it.playlistId to it.thumbnail.orEmpty() }
             all.clear()
             all.addAll(playlists)
             if (focus != null) ui.filter.setQuery("", false)
@@ -109,10 +108,17 @@ class PlaylistFragment : Fragment(R.layout.fragment_playlist) {
                 bundleOf("playlistId" to item.id, "playlistName" to item.name))
         }, ::options)
         list.adapter = adapter
+        fun spanCount(rows: Boolean): Int {
+            val config = resources.configuration
+            return if (rows || config.fontScale > 1.35f || config.screenWidthDp < 320) 1
+                else (config.screenWidthDp / 180).coerceAtLeast(2)
+        }
+        list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            (list.layoutManager as? GridLayoutManager)?.spanCount = spanCount(adapter.listMode)
+        }
         fun mode(rows: Boolean) {
             adapter.listMode = rows
-            val columns = if (rows || resources.configuration.fontScale > 1.35f) 1
-                else (resources.configuration.screenWidthDp / 180).coerceAtLeast(2)
+            val columns = spanCount(rows)
             list.layoutManager = GridLayoutManager(requireContext(), columns)
             ui.toggle.text = if (rows) "Grid" else "List"
             ui.toggle.setIconResource(if (rows) R.drawable.ic_tiles else R.drawable.ic_rows)
@@ -124,16 +130,37 @@ class PlaylistFragment : Fragment(R.layout.fragment_playlist) {
             prefs.edit().putBoolean("list", adapter.listMode).apply()
         }
         ui.create.setOnClickListener { edit(null) }
+        val large = resources.configuration.fontScale > 1.35f
+        if (large) {
+            ui.filter.queryHint = "Find playlist"
+            ui.heading.textSize = 18f
+            ui.create.text = "+ New"
+            ui.create.textSize = 12f
+        }
+        ui.filter.setOnQueryTextFocusChangeListener { _, focused ->
+            (ui.heading.parent as View).isVisible = !focused
+            (ui.count.parent as View).isVisible = !focused || !large
+        }
         ui.filter.setQuery(query, false)
         ui.filter.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(text: String) = true
+            override fun onQueryTextSubmit(text: String): Boolean {
+                ui.filter.clearFocus()
+                return true
+            }
             override fun onQueryTextChange(text: String): Boolean {
                 query = text
                 filter()
                 return true
             }
         })
-        ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(15, 0) {
+        ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
+            ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT, 0) {
+            private var moved = false
+            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, viewHolder)
+                if (moved) persist()
+                moved = false
+            }
             override fun isLongPressDragEnabled() = query.isBlank()
             override fun onMove(rv: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder): Boolean {
                 val a = from.bindingAdapterPosition
@@ -141,7 +168,7 @@ class PlaylistFragment : Fragment(R.layout.fragment_playlist) {
                 if (a !in visible.indices || b !in visible.indices) return false
                 visible.add(b, visible.removeAt(a))
                 adapter.notifyItemMoved(a, b)
-                persist()
+                moved = true
                 return true
             }
             override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) = Unit

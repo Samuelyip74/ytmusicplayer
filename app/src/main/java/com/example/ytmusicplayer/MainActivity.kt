@@ -1,11 +1,5 @@
 package com.example.ytmusicplayer
 
-import androidx.core.view.isVisible
-import androidx.core.view.WindowCompat
-import androidx.media3.common.Player
-import com.example.ytmusicplayer.ui.bindPlayback
-import com.example.ytmusicplayer.ui.togglePlayback
-import com.example.ytmusicplayer.ui.cover
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -13,30 +7,26 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.support.v4.media.session.MediaSessionCompat
-import android.support.v4.media.session.PlaybackStateCompat
-import androidx.annotation.OptIn
-import com.google.android.material.bottomnavigation.BottomNavigationView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
-import androidx.media.session.MediaButtonReceiver
-import androidx.media3.common.util.Log
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
-
+import androidx.media3.common.Player
 import androidx.navigation.findNavController
 import androidx.navigation.fragment.NavHostFragment
-import androidx.navigation.ui.AppBarConfiguration
-import androidx.navigation.ui.setupActionBarWithNavController
 import androidx.navigation.ui.setupWithNavController
 import com.example.ytmusicplayer.database.PlaylistDatabase
 import com.example.ytmusicplayer.databinding.ActivityMainBinding
 import com.example.ytmusicplayer.services.MediaPlaybackService
+import com.example.ytmusicplayer.ui.bindPlayback
+import com.example.ytmusicplayer.ui.cover
+import com.example.ytmusicplayer.ui.togglePlayback
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import kotlinx.coroutines.launch
 import org.schabi.newpipe.extractor.NewPipe
 

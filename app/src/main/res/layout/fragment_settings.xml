@@ -1,34 +1,90 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
-        android:layout_width="match_parent" android:layout_height="match_parent">
+<ScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
     <LinearLayout
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingTop="8dp">
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="8dp">
         <TextView
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="28sp" android:textColor="@color/ink" android:textStyle="bold"
-        android:text="Settings"/>
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="28sp"
+            android:textColor="@color/ink"
+            android:textStyle="bold"
+            android:text="@string/ui_settings" />
         <TextView
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="@color/ink" android:textStyle="bold"
-        android:text="Karaoke preparation" android:layout_marginTop="24dp"/>
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="16sp"
+            android:textColor="@color/ink"
+            android:textStyle="bold"
+            android:text="@string/ui_karaoke_preparation"
+            android:layout_marginTop="24dp" />
         <LinearLayout
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp" android:layout_marginTop="12dp" android:background="@drawable/surface">
-            <androidx.appcompat.widget.SwitchCompat android:id="@+id/automatic"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="Prepare library and new downloads" android:minHeight="48dp" app:switchPadding="12dp"/>
-            <TextView android:id="@+id/jobs"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/secondary" android:paddingVertical="8dp"/>
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/surface">
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/automatic"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/ui_prepare_library_and_new_downloads"
+                android:minHeight="48dp"
+                app:switchPadding="12dp" />
+            <TextView
+                android:id="@+id/jobs"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="14sp"
+                android:textColor="@color/secondary"
+                android:paddingVertical="8dp" />
         </LinearLayout>
         <TextView
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="@color/ink" android:textStyle="bold"
-        android:text="Lyrics" android:layout_marginTop="24dp"/>
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="16sp"
+            android:textColor="@color/ink"
+            android:textStyle="bold"
+            android:text="@string/ui_lyrics"
+            android:layout_marginTop="24dp" />
         <LinearLayout
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp" android:layout_marginTop="12dp" android:background="@drawable/surface">
-            <TextView android:id="@+id/preview"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/mint"
-        android:text="Lyric size" android:minHeight="56dp" android:gravity="center_vertical" android:background="?attr/selectableItemBackground"/>
-            <androidx.appcompat.widget.SwitchCompat android:id="@+id/awake"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="Keep screen awake in Karaoke" android:minHeight="48dp" app:switchPadding="12dp"/>
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/surface">
+            <TextView
+                android:id="@+id/preview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="14sp"
+                android:textColor="@color/mint"
+                android:text="@string/ui_lyric_size"
+                android:minHeight="56dp"
+                android:gravity="center_vertical"
+                android:background="?attr/selectableItemBackground" />
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/awake"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/ui_keep_screen_awake_in_karaoke"
+                android:minHeight="48dp"
+                app:switchPadding="12dp" />
         </LinearLayout>
-        <TextView android:id="@+id/version"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/muted" android:paddingVertical="24dp"/>
+        <TextView
+            android:id="@+id/version"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="14sp"
+            android:textColor="@color/muted"
+            android:paddingVertical="24dp" />
     </LinearLayout>
 </ScrollView>

@@ -41,7 +41,7 @@ internal object KaraokeLibrary {
         val states = messages.values.toList()
         val waiting = states.count { it == "Queued" }
         val active = states.filterNot { it == "Queued" }
-        return (active + "$waiting queued").joinToString("\n")
+        return (active.take(4) + "$waiting queued").joinToString("\n")
     }
 
     fun status(dir: File) = messages[dir.name]

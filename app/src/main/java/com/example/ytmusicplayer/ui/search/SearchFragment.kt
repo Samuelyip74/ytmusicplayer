@@ -6,21 +6,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Canvas
-import android.util.Log
 import android.os.Bundle
+import android.util.Log
 import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.SearchView
-import androidx.fragment.app.activityViewModels
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -29,19 +27,19 @@ import com.example.ytmusicplayer.DownloaderImpl
 import com.example.ytmusicplayer.MainActivity
 import com.example.ytmusicplayer.PlaylistPlayerManager
 import com.example.ytmusicplayer.R
-import com.example.ytmusicplayer.songInfo
 import com.example.ytmusicplayer.StreamExtractorHelper
 import com.example.ytmusicplayer.database.PlaylistDatabase
 import com.example.ytmusicplayer.database.dao.PlaylistDao
 import com.example.ytmusicplayer.database.model.Playlist
-import com.example.ytmusicplayer.database.model.Thumbnail
 import com.example.ytmusicplayer.database.model.PlaylistItem
+import com.example.ytmusicplayer.database.model.Thumbnail
 import com.example.ytmusicplayer.database.model.VideoId
 import com.example.ytmusicplayer.database.model.VideoSnippet
 import com.example.ytmusicplayer.database.model.VideoThumbnails
 import com.example.ytmusicplayer.database.model.YouTubeVideoItem
-import com.example.ytmusicplayer.services.YouTubeDownloadService
 import com.example.ytmusicplayer.services.YouTubeApi
+import com.example.ytmusicplayer.services.YouTubeDownloadService
+import com.example.ytmusicplayer.songInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -161,7 +159,8 @@ class SearchFragment : Fragment() {
 
     private fun setupSearch(searchView: SearchView) {
         searchView.setQuery(SearchSessionStore.currentQuery, false)
-        searchView.queryHint = "Search YouTube or paste link"
+        searchView.queryHint = if (resources.configuration.fontScale > 1.35f) "Song or link"
+            else "Search YouTube or paste link"
         searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String?): Boolean {
                 query?.let {
@@ -193,7 +192,12 @@ class SearchFragment : Fragment() {
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e("SearchFragment", "Search failed", e)
-                Toast.makeText(requireContext(), "Search error: ${e.message}", Toast.LENGTH_SHORT).show()
+                val message = "Search failed. Check your connection and try again."
+                view?.findViewById<TextView>(R.id.empty)?.apply {
+                    text = message
+                    isVisible = searchResults.isEmpty()
+                }
+                Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
             } finally {
                 setSearchLoading(false)
             }
