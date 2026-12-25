@@ -1,20 +1,17 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:background="@android:color/darker_gray"
-    android:layout_margin="5dp"
-    android:padding="12dp">
-
-    <TextView
-        android:id="@+id/playlistName"
-        android:layout_width="0dp"
-        android:layout_weight="1"
-        android:layout_height="wrap_content"
-        android:text="Playlist Name"
-        android:textSize="16sp"
-        android:textColor="@color/black" />
-
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/card"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/surface" android:foreground="?attr/selectableItemBackground" android:padding="8dp" android:layout_margin="4dp">
+    <ImageView android:id="@+id/cover"
+        android:layout_width="match_parent" android:layout_height="88dp" android:scaleType="centerCrop" android:importantForAccessibility="no"/>
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <LinearLayout
+        android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1">
+            <TextView android:id="@+id/playlistName"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/ink" android:textStyle="bold"/>
+            <TextView android:id="@+id/songs"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/secondary"/>
+        </LinearLayout>
+        <ImageButton android:id="@+id/more"
+        android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_more" android:contentDescription="Playlist options" android:background="?attr/selectableItemBackgroundBorderless" app:tint="@color/ink"/>
+    </LinearLayout>
 </LinearLayout>

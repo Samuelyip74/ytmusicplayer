@@ -97,16 +97,12 @@ class SearchFragment : Fragment() {
                 YouTubeDownloadService.STATUS_FAILED -> {
                     SearchSessionStore.downloadStates.remove(videoId)
                     SearchSessionStore.activeDownloads.remove(videoId)
+                    refreshLocal()
                     searchAdapter.updateDownloadState(videoId, null)
                     refreshDisplayedResults()
                 }
             }
         }
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setHasOptionsMenu(true)
     }
 
     override fun onCreateView(
@@ -117,6 +113,7 @@ class SearchFragment : Fragment() {
 
     override fun onStart() {
         super.onStart()
+        refreshLocal()
         ContextCompat.registerReceiver(
             requireContext(),
             downloadProgressReceiver,
@@ -147,6 +144,7 @@ class SearchFragment : Fragment() {
 
         refreshDisplayedResults()
 
+        setupSearch(view.findViewById(R.id.search))
         setupSwipeToAddToPlaylist()
         parentFragmentManager.setFragmentResultListener(
             MainActivity.SHARE_TO_SEARCH_REQUEST,
@@ -161,12 +159,8 @@ class SearchFragment : Fragment() {
         }
     }
 
-    override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
-        inflater.inflate(R.menu.menu_search, menu)
-
-        val searchItem = menu.findItem(R.id.action_search)
-        val searchView = searchItem.actionView as SearchView
-
+    private fun setupSearch(searchView: SearchView) {
+        searchView.setQuery(SearchSessionStore.currentQuery, false)
         searchView.queryHint = "Search YouTube or paste link"
         searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String?): Boolean {
@@ -206,6 +200,17 @@ class SearchFragment : Fragment() {
         }
     }
 
+    private fun refreshLocal() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            searchAdapter.local = withContext(Dispatchers.IO) {
+                playlistDao.getAllPlaylistItems().filter { item ->
+                    item.downloadedFilePath?.let { java.io.File(it).length() > 0 } == true
+                }.map { it.videoId }.toSet()
+            }
+            searchAdapter.notifyDataSetChanged()
+        }
+    }
+
     private fun refreshDisplayedResults() {
         val mergedResults = buildList {
             addAll(SearchSessionStore.activeDownloads.values)
@@ -219,6 +224,10 @@ class SearchFragment : Fragment() {
         searchResults.clear()
         searchResults.addAll(mergedResults)
         searchAdapter.updateResults(mergedResults)
+        view?.findViewById<TextView>(R.id.empty)?.apply {
+            isVisible = mergedResults.isEmpty()
+            text = if (SearchSessionStore.currentQuery.isBlank()) "Search for a song or paste a video link." else "No results found"
+        }
     }
 
     private fun setSearchLoading(isLoading: Boolean, message: String = "Searching...") {

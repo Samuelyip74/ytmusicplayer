@@ -1,263 +1,151 @@
 package com.example.ytmusicplayer.ui.playlists
 
-import android.annotation.SuppressLint
-import android.app.AlertDialog
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
-import android.util.Log
-import android.view.*
+import android.view.View
 import android.widget.EditText
-import android.widget.TextView
-import android.widget.Toast
-import androidx.core.content.ContextCompat
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.SearchView
 import androidx.core.os.bundleOf
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
-import androidx.recyclerview.widget.ItemTouchHelper
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.*
 import com.example.ytmusicplayer.R
 import com.example.ytmusicplayer.database.PlaylistDatabase
-import com.example.ytmusicplayer.database.dao.PlaylistDao
 import com.example.ytmusicplayer.database.model.Playlist
-import com.google.android.material.snackbar.Snackbar
+import com.example.ytmusicplayer.databinding.FragmentPlaylistBinding
 import kotlinx.coroutines.launch
-import java.io.File
 
+class PlaylistFragment : Fragment(R.layout.fragment_playlist) {
+    private val dao by lazy { PlaylistDatabase.getDatabase(requireContext()).playlistDao() }
+    private var query = ""
+    private val all = mutableListOf<Playlist>()
 
-class PlaylistFragment : Fragment() {
-
-    private lateinit var playlistAdapter: PlaylistAdapter
-    private lateinit var playlistDao: PlaylistDao
-    private lateinit var textNotifications: TextView
-    private lateinit var recyclerView: RecyclerView
-
-    private val playlists = mutableListOf<Playlist>()
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setHasOptionsMenu(true)
-    }
-
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
-        return inflater.inflate(R.layout.fragment_playlist, container, false)
-    }
-
-    @SuppressLint("NotifyDataSetChanged")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        playlistDao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
-        textNotifications = view.findViewById(R.id.textNotifications)
-        recyclerView = view.findViewById(R.id.playlistRecyclerView)
-
-        playlistAdapter = PlaylistAdapter(
-            playlists,
-            onSelect = {
-                findNavController().navigate(
-                    R.id.action_playlistFragment_to_playlistDetailFragment,
-                    Bundle().apply {
-                        putInt("playlistId", it.id)
-                        putString("playlistName", it.name)
-                    }
-                )
-            }
-        )
-
-        recyclerView.adapter = playlistAdapter
-        recyclerView.layoutManager = LinearLayoutManager(requireContext())
-
-        setupItemTouchHelper()
-        loadPlaylists()
-    }
-
-    @SuppressLint("NotifyDataSetChanged")
-    private fun loadPlaylists() {
-        lifecycleScope.launch {
-            playlists.clear()
-            playlists.addAll(playlistDao.getAllPlaylists().sortedBy { it.position })
-            playlistAdapter.notifyDataSetChanged()
-            checkEmptyState()
+        val ui = FragmentPlaylistBinding.bind(view)
+        val prefs = requireContext().getSharedPreferences("library", 0)
+        val list = ui.playlistRecyclerView
+        val visible = mutableListOf<Playlist>()
+        val scope = viewLifecycleOwner.lifecycleScope
+        lateinit var adapter: PlaylistAdapter
+        fun filter() {
+            visible.clear()
+            visible.addAll(all.filter { it.name.contains(query.trim(), true) })
+            adapter.notifyDataSetChanged()
+            ui.count.text = if (visible.size == 1) "1 playlist" else "${visible.size} playlists"
+            ui.empty.isVisible = visible.isEmpty()
+            ui.empty.text = if (all.isEmpty()) "Tap + New to create your first playlist." else "No matching playlists"
         }
-    }
-
-    private fun showAddPlaylistDialog() {
-        val input = EditText(requireContext())
-        AlertDialog.Builder(requireContext())
-            .setTitle("Add Playlist")
-            .setView(input)
-            .setPositiveButton("Add") { _, _ ->
+        fun load(focus: Int? = null) = scope.launch {
+            val playlists = dao.getAllPlaylists().sortedBy { it.position }
+            val tracks = dao.getAllPlaylistItems()
+            adapter.counts = tracks.groupingBy { it.playlistId }.eachCount()
+            adapter.covers = tracks.filter { it.thumbnailUrl.isNotBlank() }.groupBy { it.playlistId }
+                .mapValues { it.value.minBy { track -> track.position }.thumbnailUrl }
+            all.clear()
+            all.addAll(playlists)
+            if (focus != null) ui.filter.setQuery("", false)
+            filter()
+            if (focus != null) list.scrollToPosition(visible.indexOfFirst { it.id == focus }.coerceAtLeast(0))
+        }
+        fun edit(item: Playlist?) {
+            val input = EditText(requireContext()).apply {
+                hint = "Playlist name"
+                setSingleLine()
+                setText(item?.name)
+                selectAll()
+            }
+            val dialog = AlertDialog.Builder(requireContext()).setView(input)
+                .setTitle(if (item == null) "New playlist" else "Rename playlist")
+                .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val name = input.text.toString().trim()
-                if (name.isNotEmpty()) {
-                    val newPlaylist = Playlist(name = name, position = playlists.size)
-                    lifecycleScope.launch {
-                        playlistDao.insertPlaylist(newPlaylist)
-                        loadPlaylists()
+                if (name.isEmpty()) input.error = "Enter a playlist name"
+                else {
+                    dialog.dismiss()
+                    scope.launch {
+                        if (item == null) {
+                            val position = (all.maxOfOrNull { it.position } ?: -1) + 1
+                            load(dao.insertPlaylist(Playlist(name = name, position = position)).toInt())
+                        } else {
+                            dao.updatePlaylist(item.copy(name = name))
+                            load(item.id)
+                        }
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun showEditPlaylistDialog(playlist: Playlist) {
-        val input = EditText(requireContext()).apply { setText(playlist.name) }
-        AlertDialog.Builder(requireContext())
-            .setTitle("Edit Playlist")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isNotEmpty()) {
-                    playlist.name = name
-                    lifecycleScope.launch {
-                        playlistDao.updatePlaylist(playlist)
-                        playlistAdapter.notifyDataSetChanged()
+        }
+        fun persist() {
+            val order = visible.mapIndexed { i, item -> item.copy(position = i) }
+            all.clear()
+            all.addAll(order)
+            scope.launch { dao.saveOrder(order) }
+        }
+        fun options(item: Playlist) {
+            val at = visible.indexOf(item)
+            val labels = mutableListOf("Rename", "Delete playlist")
+            if (query.isBlank() && at > 0) labels.add("Move up")
+            if (query.isBlank() && at < visible.lastIndex) labels.add("Move down")
+            AlertDialog.Builder(requireContext()).setTitle(item.name).setItems(labels.toTypedArray()) { _, i ->
+                when (labels[i]) {
+                    "Rename" -> edit(item)
+                    "Delete playlist" -> AlertDialog.Builder(requireContext())
+                        .setTitle("Delete ${item.name}?").setMessage("The song files and karaoke assets will be kept.")
+                        .setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ ->
+                            scope.launch { dao.deletePlaylist(item); load() }
+                        }.show()
+                    else -> {
+                        val to = at + if (labels[i] == "Move up") -1 else 1
+                        visible.add(to, visible.removeAt(at))
+                        adapter.notifyItemMoved(at, to)
+                        persist()
                     }
                 }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun checkEmptyState() {
-        textNotifications.visibility = if (playlists.isEmpty()) View.VISIBLE else View.GONE
-    }
-
-    private fun persistPlaylistOrder() {
-        lifecycleScope.launch {
-            playlists.forEachIndexed { index, playlist ->
-                playlist.position = index
-                playlistDao.updatePlaylist(playlist)
-            }
+            }.show()
         }
-    }
-
-    private fun setupItemTouchHelper() {
-        val itemTouchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
-            ItemTouchHelper.UP or ItemTouchHelper.DOWN,
-            ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT
-        ) {
-            override fun onMove(rv: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
-                val from = vh.adapterPosition
-                val to = target.adapterPosition
-                val moved = playlists.removeAt(from)
-                playlists.add(to, moved)
-                playlistAdapter.notifyItemMoved(from, to)
-                persistPlaylistOrder()
+        adapter = PlaylistAdapter(visible, { item ->
+            findNavController().navigate(R.id.playlistDetailFragment,
+                bundleOf("playlistId" to item.id, "playlistName" to item.name))
+        }, ::options)
+        list.adapter = adapter
+        fun mode(rows: Boolean) {
+            adapter.listMode = rows
+            val columns = if (rows || resources.configuration.fontScale > 1.35f) 1
+                else (resources.configuration.screenWidthDp / 180).coerceAtLeast(2)
+            list.layoutManager = GridLayoutManager(requireContext(), columns)
+            ui.toggle.text = if (rows) "Grid" else "List"
+            ui.toggle.setIconResource(if (rows) R.drawable.ic_tiles else R.drawable.ic_rows)
+            adapter.notifyDataSetChanged()
+        }
+        mode(prefs.getBoolean("list", false))
+        ui.toggle.setOnClickListener {
+            mode(!adapter.listMode)
+            prefs.edit().putBoolean("list", adapter.listMode).apply()
+        }
+        ui.create.setOnClickListener { edit(null) }
+        ui.filter.setQuery(query, false)
+        ui.filter.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(text: String) = true
+            override fun onQueryTextChange(text: String): Boolean {
+                query = text
+                filter()
                 return true
             }
-
-            override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {
-                val position = vh.adapterPosition
-                val item = playlists[position]
-
-                when (direction) {
-                    ItemTouchHelper.LEFT -> {
-                        playlists.removeAt(position)
-                        playlistAdapter.notifyItemRemoved(position)
-                        checkEmptyState()
-
-                        Snackbar.make(requireView(), "Deleted \"${item.name}\"", Snackbar.LENGTH_LONG)
-                            .setAction("UNDO") {
-                                playlists.add(position, item)
-                                playlistAdapter.notifyItemInserted(position)
-                                checkEmptyState()
-                            }
-                            .addCallback(object : Snackbar.Callback() {
-                                override fun onDismissed(snackbar: Snackbar?, event: Int) {
-                                    if (event != DISMISS_EVENT_ACTION) {
-                                        lifecycleScope.launch {
-                                            val dao = PlaylistDatabase.getDatabase(requireContext()).playlistDao()
-                                            val items = dao.getItemsForPlaylists(item.id)
-
-                                            items.forEach { playlistItem ->
-                                                playlistItem.downloadedFilePath?.let { path ->
-                                                    val file = File(path)
-                                                    if (file.exists()) {
-                                                        val deleted = file.delete()
-                                                        val msg = if (deleted) "Deleted file: ${file.name}" else "Failed to delete file"
-                                                        //Log.d("Delete file","Message: $msg")
-                                                    }
-                                                }
-                                            }
-
-                                            dao.deletePlaylist(item)
-                                        }
-                                    }
-                                }
-                            })
-                            .show()
-                    }
-
-                    ItemTouchHelper.RIGHT -> {
-                        playlistAdapter.notifyItemChanged(position)
-                        showEditPlaylistDialog(item)
-                    }
-                }
-            }
-
-            override fun onChildDraw(
-                c: Canvas,
-                rv: RecyclerView,
-                vh: RecyclerView.ViewHolder,
-                dX: Float,
-                dY: Float,
-                state: Int,
-                isActive: Boolean
-            ) {
-                val itemView = vh.itemView
-                val iconMargin = (itemView.height - 48) / 2
-
-                if (state == ItemTouchHelper.ACTION_STATE_SWIPE) {
-                    if (dX < 0) {
-                        val background = ColorDrawable(Color.parseColor("#f44336"))
-                        background.setBounds(itemView.right + dX.toInt(), itemView.top, itemView.right, itemView.bottom)
-                        background.draw(c)
-
-                        ContextCompat.getDrawable(requireContext(), R.drawable.ic_delete)?.let {
-                            val top = itemView.top + iconMargin
-                            val bottom = top + it.intrinsicHeight
-                            val right = itemView.right - iconMargin
-                            val left = right - it.intrinsicWidth
-                            it.setBounds(left, top, right, bottom)
-                            it.draw(c)
-                        }
-                    } else if (dX > 0) {
-                        val background = ColorDrawable(Color.parseColor("#1976D2"))
-                        background.setBounds(itemView.left, itemView.top, itemView.left + dX.toInt(), itemView.bottom)
-                        background.draw(c)
-
-                        ContextCompat.getDrawable(requireContext(), R.drawable.ic_edit)?.let {
-                            val top = itemView.top + iconMargin
-                            val bottom = top + it.intrinsicHeight
-                            val left = itemView.left + iconMargin
-                            val right = left + it.intrinsicWidth
-                            it.setBounds(left, top, right, bottom)
-                            it.draw(c)
-                        }
-                    }
-                }
-
-                super.onChildDraw(c, rv, vh, dX, dY, state, isActive)
-            }
         })
-
-        itemTouchHelper.attachToRecyclerView(recyclerView)
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
-        inflater.inflate(R.menu.menu_playlist, menu)
-        super.onCreateOptionsMenu(menu, inflater)
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_add_playlist -> {
-                showAddPlaylistDialog()
-                true
+        ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(15, 0) {
+            override fun isLongPressDragEnabled() = query.isBlank()
+            override fun onMove(rv: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder): Boolean {
+                val a = from.bindingAdapterPosition
+                val b = to.bindingAdapterPosition
+                if (a !in visible.indices || b !in visible.indices) return false
+                visible.add(b, visible.removeAt(a))
+                adapter.notifyItemMoved(a, b)
+                persist()
+                return true
             }
-            else -> super.onOptionsItemSelected(item)
-        }
+            override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) = Unit
+        }).attachToRecyclerView(list)
+        load()
     }
 }

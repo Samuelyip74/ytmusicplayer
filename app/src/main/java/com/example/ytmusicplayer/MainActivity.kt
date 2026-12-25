@@ -1,6 +1,11 @@
 package com.example.ytmusicplayer
 
-import android.annotation.SuppressLint
+import androidx.core.view.isVisible
+import androidx.core.view.WindowCompat
+import androidx.media3.common.Player
+import com.example.ytmusicplayer.ui.bindPlayback
+import com.example.ytmusicplayer.ui.togglePlayback
+import com.example.ytmusicplayer.ui.cover
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -35,7 +40,6 @@ import com.example.ytmusicplayer.services.MediaPlaybackService
 import kotlinx.coroutines.launch
 import org.schabi.newpipe.extractor.NewPipe
 
-@UnstableApi
 class MainActivity : AppCompatActivity() {
 
     companion object {
@@ -47,7 +51,7 @@ class MainActivity : AppCompatActivity() {
     private var mediaSession: MediaSessionCompat? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         super.onCreate(savedInstanceState)
 
         // Initialize NewPipe globally at app startup
@@ -56,14 +60,14 @@ class MainActivity : AppCompatActivity() {
         // ✅ 1. Initialize view binding first
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        setSupportActionBar(binding.toolbar)
-        // BottomNavigationView handles the bottom system inset itself.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { root, insets ->
             val safe = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
             )
-            root.setPadding(safe.left, safe.top, safe.right, 0)
-            insets
+            root.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            WindowInsetsCompat.CONSUMED
         }
 
         // ✅ 2. Setup session and player
@@ -81,13 +85,50 @@ class MainActivity : AppCompatActivity() {
         val navController = findNavController(R.id.nav_host_fragment_activity_main)
         val navView: BottomNavigationView = binding.navView
 
-        val appBarConfiguration = AppBarConfiguration(
-            setOf(R.id.navigation_search, R.id.navigation_playlists)
-        )
-        setupActionBarWithNavController(navController, appBarConfiguration)
         navView.setupWithNavController(navController)
+        navController.addOnDestinationChangedListener { _, destination, _ ->
+            navView.isVisible = destination.id != R.id.playlistDetailFragment && destination.id != R.id.karaokeFragment
+            updateMini()
+        }
+        binding.miniPlay.setOnClickListener { PlaylistPlayerManager.getPlayer()?.togglePlayback() }
+        binding.mini.setOnClickListener {
+            navController.navigate(R.id.playlistDetailFragment, bundleOf(
+                "playlistId" to (PlaylistPlayerManager.currentPlaylistId ?: -1),
+                "playlistName" to PlaylistPlayerManager.currentPlaylistName.orEmpty(),
+                "session" to true))
+        }
+        if (savedInstanceState == null) handleIntent(intent)
+    }
 
-        handleIntent(intent)
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = updateMini()
+    }
+
+    private fun updateMini() {
+        val player = PlaylistPlayerManager.getPlayer()
+        val item = player?.currentMediaItem
+        binding.mini.isVisible = binding.navView.isVisible && item != null
+        if (!binding.mini.isVisible || player == null || item == null) return
+        binding.miniTitle.text = item.mediaMetadata.title
+        binding.miniArtist.text = item.mediaMetadata.artist
+        binding.miniArt.cover(item.mediaMetadata.artworkUri, item.mediaId)
+        binding.miniPlay.bindPlayback(player)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        PlaylistPlayerManager.addListener(listener)
+        updateMini()
+    }
+
+    override fun onStop() {
+        PlaylistPlayerManager.removeListener(listener)
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        mediaSession?.release()
+        super.onDestroy()
     }
 
     override fun onSupportNavigateUp(): Boolean {
@@ -156,7 +197,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        restoreLastPlayedPlaylist()
+        // The restored session is available through the mini-player.
     }
 
     private fun extractSharedQuery(sourceIntent: Intent?): String? {
@@ -168,21 +209,4 @@ class MainActivity : AppCompatActivity() {
             ?.takeIf { it.isNotBlank() }
     }
 
-    private fun restoreLastPlayedPlaylist() {
-        val savedSession = PlaylistPlayerManager.getSavedPlaybackSession(this) ?: return
-        val navController = findNavController(R.id.nav_host_fragment_activity_main)
-        if (navController.currentDestination?.id == R.id.playlistDetailFragment) return
-
-        lifecycleScope.launch {
-            val dao = PlaylistDatabase.getDatabase(this@MainActivity).playlistDao()
-            val playlist = dao.getPlaylistById(savedSession.playlistId) ?: return@launch
-
-            binding.navView.selectedItemId = R.id.navigation_playlists
-            val bundle = Bundle().apply {
-                putInt("playlistId", playlist.id)
-                putString("playlistName", playlist.name)
-            }
-            navController.navigate(R.id.playlistDetailFragment, bundle)
-        }
-    }
 }

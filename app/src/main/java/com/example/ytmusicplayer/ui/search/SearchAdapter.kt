@@ -7,7 +7,7 @@ import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
-import com.bumptech.glide.Glide
+import com.example.ytmusicplayer.ui.cover
 import com.example.ytmusicplayer.R
 import com.example.ytmusicplayer.songInfo
 import com.example.ytmusicplayer.database.model.YouTubeVideoItem
@@ -23,6 +23,7 @@ class SearchAdapter(
     private val onItemClick: (YouTubeVideoItem) -> Unit
 ) : RecyclerView.Adapter<SearchAdapter.SearchViewHolder>() {
 
+    var local = emptySet<String>()
     private val downloadStates = mutableMapOf<String, DownloadUiState>()
 
     inner class SearchViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -41,11 +42,11 @@ class SearchAdapter(
 
     override fun onBindViewHolder(holder: SearchViewHolder, position: Int) {
         val video = results[position]
-        holder.title.text = video.songInfo(holder.itemView.context).label
-
-        Glide.with(holder.thumbnail.context)
-            .load(video.snippet.thumbnails.medium.url)
-            .into(holder.thumbnail)
+        val info = video.songInfo(holder.itemView.context)
+        holder.title.text = info.title
+        holder.itemView.findViewById<TextView>(R.id.artist).text =
+            info.artist + if (video.id.videoId in local) " · On device" else ""
+        holder.thumbnail.cover(video.snippet.thumbnails.medium.url, video.id.videoId, online = true)
 
         val downloadState = downloadStates[video.id.videoId]
         holder.downloadProgressBar.visibility = if (downloadState?.visible == true) View.VISIBLE else View.GONE

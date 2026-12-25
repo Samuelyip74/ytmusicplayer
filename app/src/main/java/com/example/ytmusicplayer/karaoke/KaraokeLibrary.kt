@@ -37,6 +37,13 @@ internal object KaraokeLibrary {
     fun directory(context: Context, file: File) = File(root(context),
         "${java.util.UUID.nameUUIDFromBytes(file.path.toByteArray())}-${file.length()}-${file.lastModified()}")
 
+    fun summary(): String {
+        val states = messages.values.toList()
+        val waiting = states.count { it == "Queued" }
+        val active = states.filterNot { it == "Queued" }
+        return (active + "$waiting queued").joinToString("\n")
+    }
+
     fun status(dir: File) = messages[dir.name]
     fun revision(dir: File) = revisions[dir.name] ?: 0L
 
@@ -45,8 +52,7 @@ internal object KaraokeLibrary {
             lock.withLock {
                 val sources = PlaylistDatabase.getDatabase(context).playlistDao().getAllPlaylistItems()
                     .mapNotNull { it.downloadedFilePath?.let(::File) }.filter { it.isFile }.distinct()
-                val valid = sources.map { directory(context, it).name }.toSet()
-                root(context).listFiles()?.filter { it.name !in valid }?.forEach { it.deleteRecursively() }
+                // Removing a collection must not erase its offline stems or lyrics.
                 if (automatic(context)) sources.forEach { enqueue(context, it) }
             }
         }

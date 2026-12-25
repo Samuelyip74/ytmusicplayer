@@ -41,6 +41,9 @@ interface PlaylistDao {
     @Update
     suspend fun updatePlaylist(playlist: Playlist)
 
+    @Update
+    suspend fun saveOrder(playlists: List<Playlist>)
+
     @Delete
     suspend fun deletePlaylist(playlist: Playlist)
 

@@ -1,25 +1,17 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:padding="8dp">
-
-    <ImageView
-        android:id="@+id/videoThumbnail"
-        android:layout_width="80dp"
-        android:layout_height="50dp"
-        android:layout_marginStart="8dp"
-        android:scaleType="centerCrop" />
-
-    <TextView
-        android:id="@+id/videoTitle"
-        android:layout_width="0dp"
-        android:layout_weight="1"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:textColor="@color/white"
-        android:text="Video Title"
-        android:textSize="14sp" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="8dp" android:background="?attr/selectableItemBackground">
+    <FrameLayout
+        android:layout_width="56dp" android:layout_height="56dp">
+        <ImageView android:id="@+id/videoThumbnail"
+        android:layout_width="56dp" android:layout_height="56dp" android:scaleType="centerCrop" android:importantForAccessibility="no"/>
+    </FrameLayout>
+    <LinearLayout
+        android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1" android:paddingHorizontal="12dp">
+        <TextView android:id="@+id/videoTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/ink" android:textStyle="bold"/>
+        <TextView android:id="@+id/artist"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/secondary"/>
+    </LinearLayout>
+    <ImageButton android:id="@+id/trackOptions"
+        android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_more" android:contentDescription="Song options" android:background="?attr/selectableItemBackgroundBorderless" app:tint="@color/ink"/>
 </LinearLayout>

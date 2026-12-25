@@ -1,38 +1,47 @@
 package com.example.ytmusicplayer.ui.playlists
 
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageButton
-import android.widget.TextView
+import android.widget.LinearLayout
 import androidx.recyclerview.widget.RecyclerView
-import com.example.ytmusicplayer.R
 import com.example.ytmusicplayer.database.model.Playlist
+import com.example.ytmusicplayer.databinding.ItemPlaylistBinding
+import com.example.ytmusicplayer.ui.cover
 
 class PlaylistAdapter(
-    private val playlists: List<Playlist>,
-    private val onSelect: (Playlist) -> Unit // Add this parameter
-) : RecyclerView.Adapter<PlaylistAdapter.PlaylistViewHolder>() {
+    val visible: MutableList<Playlist>,
+    private val open: (Playlist) -> Unit,
+    private val options: (Playlist) -> Unit
+) : RecyclerView.Adapter<PlaylistAdapter.Holder>() {
+    class Holder(val ui: ItemPlaylistBinding) : RecyclerView.ViewHolder(ui.root)
+    var listMode = false
+    var counts = emptyMap<Int, Int>()
+    var covers = emptyMap<Int, String>()
 
-    inner class PlaylistViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        val name: TextView = view.findViewById(R.id.playlistName)
+    init {
+        setHasStableIds(true)
+        stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PlaylistViewHolder {
-        val view = LayoutInflater.from(parent.context).inflate(R.layout.item_playlist, parent, false)
-        return PlaylistViewHolder(view)
-    }
+    override fun getItemId(position: Int) = visible[position].id.toLong()
+    override fun getItemCount() = visible.size
+    override fun onCreateViewHolder(parent: ViewGroup, type: Int) =
+        Holder(ItemPlaylistBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
-    override fun getItemCount(): Int = playlists.size
-
-    override fun onBindViewHolder(holder: PlaylistViewHolder, position: Int) {
-        val playlist = playlists[position]
-
-        holder.name.text = playlist.name
-
-        holder.itemView.setOnClickListener {
-            onSelect(playlist)  // Call onSelect when playlist is clicked
+    override fun onBindViewHolder(holder: Holder, position: Int) = with(holder.ui) {
+        val item = visible[position]
+        root.orientation = if (listMode) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val dp = root.resources.displayMetrics.density
+        cover.layoutParams = LinearLayout.LayoutParams(if (listMode) (76 * dp).toInt() else -1,
+            ((if (listMode) 56 else 88) * dp).toInt()).apply {
+            marginEnd = if (listMode) (12 * dp).toInt() else 0
         }
+        cover.cover(covers[item.id], item.name, category = true)
+        playlistName.text = item.name
+        val n = counts[item.id] ?: 0
+        songs.text = if (n == 1) "1 song" else "$n songs"
+        more.contentDescription = "Options for ${item.name}"
+        more.setOnClickListener { options(item) }
+        root.setOnClickListener { open(item) }
     }
 }
-

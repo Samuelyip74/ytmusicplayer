@@ -54,4 +54,5 @@
 
 
 
+    <fragment android:id="@+id/navigation_settings" android:name="com.example.ytmusicplayer.ui.SettingsFragment" android:label="Settings" />
 </navigation>
